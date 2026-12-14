@@ -1,2 +1,66 @@
-# trinity-begroeting
-Begroetingen door Trinity voor Home Assistant
+# Trinity Begroeting
+
+Trinity begroet wie opstaat, thuiskomt of naar bed gaat: op de wandtablet met de
+[Trinity-app](https://github.com/rsatoer/trinity-ha), met de visual erbij, of op een andere speaker.
+
+## Wat je nodig hebt
+
+- Home Assistant 2025.7 of nieuwer
+- De integratie [Trinity](https://github.com/rsatoer/trinity-ha) met een gekoppelde wandtablet
+- Een alarmpaneel, zoals Alarmo (wie uitschakelt, wordt begroet)
+- Een weer-entity met een dagvoorspelling
+- Voor de ochtend: de Companion-app op de telefoons (de laadsensor) en een bewegingssensor
+- Voor het zon-advies en het verbruik (optioneel): Forecast.Solar, een P1-meter en de opbrengst van de omvormer
+
+## Installeren
+
+1. HACS › ⋮ › Custom repositories: `https://github.com/rsatoer/trinity-begroeting`, type Integration.
+2. Zoek **Trinity Begroeting**, kies Download en herstart Home Assistant.
+3. Settings › Devices & services › Add integration › **Trinity Begroeting**.
+
+## Instellen
+
+1. **Bij het toevoegen**: de wandtablet, het alarm en het weer.
+2. **Personen**: Settings › Devices & services › Trinity Begroeting › **Persoon toevoegen**. Per persoon de
+   naam, de persoon in Home Assistant, de naam van de alarmcode en de onderwerpen. De laadsensor van de
+   telefoon zoekt de integratie zelf via de persoon, ook na een nieuwe telefoon.
+3. **Opties** (Configure): Sensoren, Energie en boiler, en per moment de tijden, de dagen en de speaker.
+
+## Hoe het werkt
+
+| Moment | Wanneer |
+| --- | --- |
+| Ochtend | Telefoon van de lader, dan beweging, dan (staat het alarm aan) alarm uit op de tablet. Wie binnen een paar minuten na een ander opstaat, wordt niet begroet. |
+| Middag en avond | Alarm uit met een eigen code. Of thuiskomen via de telefoon, zodra er een deur opengaat. |
+| Nacht | Het alarm gaat op Thuis: wie dan de telefoon aan de lader heeft, krijgt de nachtwens. |
+
+Per persoon hooguit één begroeting per moment per dag. Speelt de gekozen speaker muziek, dan vervalt de
+begroeting (instelbaar).
+
+### Sterrenbeelden
+
+Elke begroeting is een route langs een sterrenbeeld:
+
+- **zon**: het begin van het moment;
+- **nevel**: een keuze, zoals wie (de lijnen eruit dragen elk een voorwaarde);
+- **planeet**: haalt gegevens op of rekent iets uit (weer, zon en boiler, verbruik, herkomst, planten,
+  sensoren, meldingen);
+- **ster**: een stukje opdracht voor Trinity, in Jinja, met een reservetekst als Trinity niet antwoordt;
+- **satelliet**: het einde.
+
+De basisvoorbeelden worden gemaakt uit de personen en hun onderwerpen. Zolang je een sterrenbeeld niet zelf
+aanpast, volgt het de personen in de instellingen.
+
+## Acties
+
+| Actie | Wat |
+| --- | --- |
+| `trinity_begroeting.proefbegroeting` | De route en de opdracht voor Trinity zien, zonder te praten (of met `spreken: true`). |
+| `trinity_begroeting.sterrenbeelden_exporteren` | Alle sterrenbeelden, om aan te passen. |
+| `trinity_begroeting.sterrenbeelden_importeren` | Aangepaste sterrenbeelden terugzetten. |
+| `trinity_begroeting.sterrenbeelden_herstellen` | Terug naar de basisvoorbeelden. |
+
+## Entities
+
+- **Begroetingen**: alle begroetingen aan of uit.
+- **Laatste begroeting**: wie, wanneer, de route, de opdracht en hoe het ging.

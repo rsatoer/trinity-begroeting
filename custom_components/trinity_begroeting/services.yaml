@@ -1,0 +1,45 @@
+proefbegroeting:
+  fields:
+    moment:
+      required: true
+      selector:
+        select:
+          translation_key: moment
+          options:
+            - ochtend
+            - middag
+            - avond
+            - nacht
+    persoon:
+      required: true
+      example: "Salina"
+      selector:
+        text:
+    spreken:
+      required: false
+      default: false
+      selector:
+        boolean:
+
+sterrenbeelden_exporteren:
+
+sterrenbeelden_importeren:
+  fields:
+    sterrenbeelden:
+      required: true
+      selector:
+        object:
+
+sterrenbeelden_herstellen:
+  fields:
+    momenten:
+      required: false
+      selector:
+        select:
+          translation_key: moment
+          multiple: true
+          options:
+            - ochtend
+            - middag
+            - avond
+            - nacht

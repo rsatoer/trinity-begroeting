@@ -1,0 +1,337 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Trinity Greeting",
+        "description": "Trinity greets whoever gets up, comes home or goes to bed. Add the people afterwards with Add person.",
+        "data": {
+          "tablet": "Wall tablet",
+          "alarm": "Alarm",
+          "weer": "Weather",
+          "assistent": "Assistant (for other speakers)",
+          "tts": "Text-to-speech (for other speakers)",
+          "pauze": "Pause while this is on"
+        },
+        "data_description": {
+          "tablet": "The Trinity tablet that speaks the greetings, with the visual.",
+          "alarm": "Alarmo: who disarms tells who to greet; armed_home at night starts the good-night wish.",
+          "weer": "The daily forecast for the weather and slippery roads.",
+          "assistent": "Trinity's conversation agent, used when a moment speaks on another speaker than the tablet.",
+          "tts": "Used with another speaker. Empty: the first one found.",
+          "pauze": "For example input_boolean.testing."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Trinity Greeting has already been added."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Settings",
+        "menu_options": {
+          "algemeen": "General",
+          "sensoren": "Sensors",
+          "energie": "Energy and boiler",
+          "ochtend": "Morning: getting up",
+          "middag": "Afternoon: coming home",
+          "avond": "Evening: coming home",
+          "nacht": "Night: going to bed"
+        }
+      },
+      "algemeen": {
+        "title": "General",
+        "data": {
+          "tablet": "Wall tablet",
+          "alarm": "Alarm",
+          "weer": "Weather",
+          "assistent": "Assistant (for other speakers)",
+          "tts": "Text-to-speech (for other speakers)",
+          "pauze": "Pause while this is on"
+        },
+        "data_description": {
+          "tablet": "The Trinity tablet that speaks the greetings, with the visual.",
+          "alarm": "Alarmo: who disarms tells who to greet; armed_home at night starts the good-night wish.",
+          "weer": "The daily forecast for the weather and slippery roads.",
+          "assistent": "Trinity's conversation agent, used when a moment speaks on another speaker than the tablet.",
+          "tts": "Used with another speaker. Empty: the first one found.",
+          "pauze": "For example input_boolean.testing."
+        }
+      },
+      "sensoren": {
+        "title": "Sensors",
+        "data": {
+          "pir": "Motion sensors (living room, kitchen)",
+          "deuren": "Doors to come in",
+          "negeren": "Ignore these sensors",
+          "sensor_uren": "Not responding after",
+          "batterij_procent": "Battery low below"
+        },
+        "data_description": {
+          "pir": "Morning: after the phone leaves the charger, someone walks past one of these.",
+          "deuren": "After coming home, the greeting waits until one of these opens.",
+          "negeren": "Left out of the planet Sensors."
+        }
+      },
+      "energie": {
+        "title": "Energy and boiler",
+        "data": {
+          "p1_import": "P1 meter: energy import",
+          "p1_export": "P1 meter: energy export",
+          "opbrengst": "Inverter: total yield",
+          "omvormer_status": "Inverter: status",
+          "boiler_temp": "Boiler temperature",
+          "boiler_vermogen": "Boiler charging power (measured)",
+          "zon_start": "Solar charging starts at export (kW)",
+          "zon_onder": "Solar charging only below (°C)",
+          "boiler_liters": "Boiler volume",
+          "basis_w": "Base load of the house",
+          "wasmachine_w": "Washing machine",
+          "vaatwasser_w": "Dishwasher",
+          "koken_w": "Induction cooking"
+        },
+        "data_description": {
+          "opbrengst": "Needed for total consumption and own solar share.",
+          "zon_start": "The heat pump controller's setting. Empty: 2.5 kW.",
+          "zon_onder": "The heat pump controller's setting. Empty: 48 °C.",
+          "basis_w": "What the house uses without big appliances."
+        }
+      },
+      "ochtend": {
+        "title": "Morning: getting up",
+        "data": {
+          "van": "From",
+          "tot": "Until",
+          "dagen": "Days",
+          "speaker": "Speaker (empty = wall tablet)",
+          "muziek_annuleren": "Skip the greeting when music is playing",
+          "muziekspeler": "Player to check for music (empty = the speaker)",
+          "luisteren": "Listen after the greeting",
+          "pir_minuten": "Wait for motion at most",
+          "tweede_minuten": "Second person within (skipped)",
+          "deur_minuten": "Wait for a door at most",
+          "samen_minuten": "Coming home together within"
+        },
+        "data_description": {
+          "speaker": "With the wall tablet you get the visual, and Trinity can listen.",
+          "muziekspeler": "With the wall tablet: the speaker that the Trinity app plays on."
+        }
+      },
+      "middag": {
+        "title": "Afternoon: coming home",
+        "data": {
+          "van": "From",
+          "tot": "Until",
+          "dagen": "Days",
+          "speaker": "Speaker (empty = wall tablet)",
+          "muziek_annuleren": "Skip the greeting when music is playing",
+          "muziekspeler": "Player to check for music (empty = the speaker)",
+          "luisteren": "Listen after the greeting",
+          "pir_minuten": "Wait for motion at most",
+          "tweede_minuten": "Second person within (skipped)",
+          "deur_minuten": "Wait for a door at most",
+          "samen_minuten": "Coming home together within"
+        },
+        "data_description": {
+          "speaker": "With the wall tablet you get the visual, and Trinity can listen.",
+          "muziekspeler": "With the wall tablet: the speaker that the Trinity app plays on."
+        }
+      },
+      "avond": {
+        "title": "Evening: coming home",
+        "data": {
+          "van": "From",
+          "tot": "Until",
+          "dagen": "Days",
+          "speaker": "Speaker (empty = wall tablet)",
+          "muziek_annuleren": "Skip the greeting when music is playing",
+          "muziekspeler": "Player to check for music (empty = the speaker)",
+          "luisteren": "Listen after the greeting",
+          "pir_minuten": "Wait for motion at most",
+          "tweede_minuten": "Second person within (skipped)",
+          "deur_minuten": "Wait for a door at most",
+          "samen_minuten": "Coming home together within"
+        },
+        "data_description": {
+          "speaker": "With the wall tablet you get the visual, and Trinity can listen.",
+          "muziekspeler": "With the wall tablet: the speaker that the Trinity app plays on."
+        }
+      },
+      "nacht": {
+        "title": "Night: going to bed",
+        "data": {
+          "van": "From",
+          "tot": "Until",
+          "dagen": "Days",
+          "speaker": "Speaker (empty = wall tablet)",
+          "muziek_annuleren": "Skip the greeting when music is playing",
+          "muziekspeler": "Player to check for music (empty = the speaker)",
+          "luisteren": "Listen after the greeting",
+          "pir_minuten": "Wait for motion at most",
+          "tweede_minuten": "Second person within (skipped)",
+          "deur_minuten": "Wait for a door at most",
+          "samen_minuten": "Coming home together within"
+        },
+        "data_description": {
+          "speaker": "With the wall tablet you get the visual, and Trinity can listen.",
+          "muziekspeler": "With the wall tablet: the speaker that the Trinity app plays on."
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "persoon": {
+      "initiate_flow": {
+        "user": "Add person"
+      },
+      "entry_type": "Person",
+      "step": {
+        "user": {
+          "title": "Add person",
+          "data": {
+            "naam": "Name",
+            "persoon": "Person in Home Assistant",
+            "laadsensor": "Charging sensor (optional)",
+            "alarmcode": "Name of the alarm code",
+            "kind": "Child",
+            "onderwerpen": "Topics"
+          },
+          "data_description": {
+            "persoon": "For coming home, and to find the phone. Empty for someone without a phone.",
+            "laadsensor": "Empty: found by itself on the phone of the person, also after a new phone.",
+            "alarmcode": "As shown in Alarmo as 'changed by'. Empty: the name.",
+            "kind": "Greeted in child language, always friendly.",
+            "onderwerpen": "What Trinity tells this person, on top of the greeting."
+          }
+        },
+        "reconfigure": {
+          "title": "Edit person",
+          "data": {
+            "naam": "Name",
+            "persoon": "Person in Home Assistant",
+            "laadsensor": "Charging sensor (optional)",
+            "alarmcode": "Name of the alarm code",
+            "kind": "Child",
+            "onderwerpen": "Topics"
+          },
+          "data_description": {
+            "persoon": "For coming home, and to find the phone. Empty for someone without a phone.",
+            "laadsensor": "Empty: found by itself on the phone of the person, also after a new phone.",
+            "alarmcode": "As shown in Alarmo as 'changed by'. Empty: the name.",
+            "kind": "Greeted in child language, always friendly.",
+            "onderwerpen": "What Trinity tells this person, on top of the greeting."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Saved."
+      }
+    }
+  },
+  "selector": {
+    "dagen": {
+      "options": {
+        "ma": "Monday",
+        "di": "Tuesday",
+        "wo": "Wednesday",
+        "do": "Thursday",
+        "vr": "Friday",
+        "za": "Saturday",
+        "zo": "Sunday"
+      }
+    },
+    "luisteren": {
+      "options": {
+        "bij_vraag": "When the answer ends with a question",
+        "nooit": "Never"
+      }
+    },
+    "onderwerpen": {
+      "options": {
+        "zon_advies": "Solar advice for appliances (morning)",
+        "energie_week": "Family energy last week (Monday morning)",
+        "verbruik": "Consumption yesterday (morning)",
+        "meldingen": "Notifications and faults (morning)",
+        "planten": "Plants (afternoon)",
+        "sensoren": "Sensors not responding (afternoon)",
+        "herkomst": "Where you came from (afternoon, evening)",
+        "ideeen": "Now and then an idea (afternoon)",
+        "thee_weekend": "Tea and feet up (weekend evening)",
+        "grapje": "A cheerful remark (evening)"
+      }
+    },
+    "moment": {
+      "options": {
+        "ochtend": "Morning",
+        "middag": "Afternoon",
+        "avond": "Evening",
+        "nacht": "Night"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "laatste": {
+        "name": "Last greeting"
+      }
+    },
+    "switch": {
+      "aan": {
+        "name": "Greetings"
+      }
+    }
+  },
+  "services": {
+    "proefbegroeting": {
+      "name": "Test greeting",
+      "description": "Shows the route through the constellation and the instruction for Trinity, without speaking unless you ask.",
+      "fields": {
+        "moment": {
+          "name": "Moment",
+          "description": "Morning, afternoon, evening or night."
+        },
+        "persoon": {
+          "name": "Person",
+          "description": "The name as set for the person."
+        },
+        "spreken": {
+          "name": "Speak",
+          "description": "Also really speak the greeting."
+        }
+      }
+    },
+    "sterrenbeelden_exporteren": {
+      "name": "Export constellations",
+      "description": "Returns all constellations, to edit and import again."
+    },
+    "sterrenbeelden_importeren": {
+      "name": "Import constellations",
+      "description": "Replaces the constellations of the moments given.",
+      "fields": {
+        "sterrenbeelden": {
+          "name": "Constellations",
+          "description": "The result of the export, per moment."
+        }
+      }
+    },
+    "sterrenbeelden_herstellen": {
+      "name": "Restore constellations",
+      "description": "Back to the basic examples, made from the people in the settings.",
+      "fields": {
+        "momenten": {
+          "name": "Moments",
+          "description": "Empty: all four."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "niet_geladen": {
+      "message": "Trinity Greeting is not loaded."
+    },
+    "sterrenbeeld_fout": {
+      "message": "The constellation is not right: {fouten}"
+    }
+  }
+}
