@@ -1,0 +1,104 @@
+"""Opslag: de sterrenbeelden en wat de integratie moet onthouden (wie vandaag al begroet is, herkomst)."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .const import DOMAIN
+from .sterrenbeelden import MOMENTEN, PersoonInfo, alle_standaard, standaard
+
+VERSIE = 1
+BEWAREN_DAGEN = 2
+
+
+class Opslag:
+    """Eén bestand in .storage per integratie."""
+
+    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+        self._store: Store[dict[str, Any]] = Store(hass, VERSIE, f"{DOMAIN}.{entry_id}")
+        self.data: dict[str, Any] = {}
+
+    async def laad(self, personen: list[PersoonInfo]) -> None:
+        self.data = await self._store.async_load() or {}
+        self.data.setdefault("sterrenbeelden", {})
+        self.data.setdefault("aangepast", {})
+        self.data.setdefault("begroet", {})
+        self.data.setdefault("herkomst", {})
+        self.data.setdefault("opties", {})
+        # Basisvoorbeelden die nog niet met de hand zijn aangepast, volgen de personen in de instellingen.
+        for moment, sb in alle_standaard(personen).items():
+            if not self.data["aangepast"].get(moment) or moment not in self.data["sterrenbeelden"]:
+                self.data["sterrenbeelden"][moment] = sb
+                self.data["aangepast"][moment] = False
+        self._ruim_op()
+        await self.bewaar()
+
+    async def bewaar(self) -> None:
+        await self._store.async_save(self.data)
+
+    def bewaar_later(self) -> None:
+        self._store.async_delay_save(lambda: self.data, 5)
+
+    # Sterrenbeelden
+
+    def sterrenbeeld(self, moment: str) -> dict[str, Any]:
+        return self.data["sterrenbeelden"][moment]
+
+    async def zet_sterrenbeelden(self, nieuw: dict[str, dict[str, Any]]) -> None:
+        for moment, sb in nieuw.items():
+            self.data["sterrenbeelden"][moment] = sb
+            self.data["aangepast"][moment] = True
+        await self.bewaar()
+
+    async def herstel(self, momenten: list[str], personen: list[PersoonInfo]) -> None:
+        for moment in momenten:
+            self.data["sterrenbeelden"][moment] = standaard(moment, personen)
+            self.data["aangepast"][moment] = False
+        await self.bewaar()
+
+    # Wie is al begroet
+
+    def al_begroet(self, dag: date, moment: str, naam: str) -> bool:
+        return naam.lower() in self.data["begroet"].get(dag.isoformat(), {}).get(moment, [])
+
+    def markeer_begroet(self, dag: date, moment: str, naam: str) -> None:
+        lijst = self.data["begroet"].setdefault(dag.isoformat(), {}).setdefault(moment, [])
+        if naam.lower() not in lijst:
+            lijst.append(naam.lower())
+        self._ruim_op()
+        self.bewaar_later()
+
+    def _ruim_op(self) -> None:
+        grens = (dt_util.now().date() - timedelta(days=BEWAREN_DAGEN)).isoformat()
+        for dag in [d for d in self.data["begroet"] if d < grens]:
+            del self.data["begroet"][dag]
+
+    # Herkomst: de laatste zone waar iemand was
+
+    def zet_herkomst(self, naam: str, zone: str, binnen: datetime, verlaten: datetime) -> None:
+        self.data["herkomst"][naam.lower()] = {
+            "zone": zone,
+            "binnen": binnen.isoformat(),
+            "verlaten": verlaten.isoformat(),
+        }
+        self.bewaar_later()
+
+    def herkomst(self, naam: str) -> dict[str, Any] | None:
+        return self.data["herkomst"].get(naam.lower())
+
+    # De laatst gekozen optie per ster (om niet twee keer hetzelfde idee te geven)
+
+    def vorige_optie(self, sleutel: str) -> int | None:
+        return self.data["opties"].get(sleutel)
+
+    def zet_optie(self, sleutel: str, index: int) -> None:
+        self.data["opties"][sleutel] = index
+        self.bewaar_later()
+
+
+MOMENT_LIJST = list(MOMENTEN)

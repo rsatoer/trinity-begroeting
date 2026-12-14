@@ -1,0 +1,337 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Trinity Begroeting",
+        "description": "Trinity begroet wie opstaat, thuiskomt of naar bed gaat. Voeg daarna de personen toe met Persoon toevoegen.",
+        "data": {
+          "tablet": "Wandtablet",
+          "alarm": "Alarm",
+          "weer": "Weer",
+          "assistent": "Assistent (voor andere speakers)",
+          "tts": "Tekst-naar-spraak (voor andere speakers)",
+          "pauze": "Pauzeren zolang dit aan staat"
+        },
+        "data_description": {
+          "tablet": "De Trinity-tablet die de begroetingen uitspreekt, met de visual.",
+          "alarm": "Alarmo: wie uitschakelt, wordt begroet; armed_home in de nacht start de nachtwens.",
+          "weer": "De dagvoorspelling voor het weer en gladheid.",
+          "assistent": "De assistent van Trinity, als een moment op een andere speaker dan de tablet praat.",
+          "tts": "Voor een andere speaker. Leeg: de eerste die er is.",
+          "pauze": "Bijvoorbeeld input_boolean.testing."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Trinity Begroeting is al toegevoegd."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Instellingen",
+        "menu_options": {
+          "algemeen": "Algemeen",
+          "sensoren": "Sensoren",
+          "energie": "Energie en boiler",
+          "ochtend": "Ochtend: opstaan",
+          "middag": "Middag: thuiskomen",
+          "avond": "Avond: thuiskomen",
+          "nacht": "Nacht: naar bed"
+        }
+      },
+      "algemeen": {
+        "title": "Algemeen",
+        "data": {
+          "tablet": "Wandtablet",
+          "alarm": "Alarm",
+          "weer": "Weer",
+          "assistent": "Assistent (voor andere speakers)",
+          "tts": "Tekst-naar-spraak (voor andere speakers)",
+          "pauze": "Pauzeren zolang dit aan staat"
+        },
+        "data_description": {
+          "tablet": "De Trinity-tablet die de begroetingen uitspreekt, met de visual.",
+          "alarm": "Alarmo: wie uitschakelt, wordt begroet; armed_home in de nacht start de nachtwens.",
+          "weer": "De dagvoorspelling voor het weer en gladheid.",
+          "assistent": "De assistent van Trinity, als een moment op een andere speaker dan de tablet praat.",
+          "tts": "Voor een andere speaker. Leeg: de eerste die er is.",
+          "pauze": "Bijvoorbeeld input_boolean.testing."
+        }
+      },
+      "sensoren": {
+        "title": "Sensoren",
+        "data": {
+          "pir": "Bewegingssensoren (woonkamer, keuken)",
+          "deuren": "Deuren om binnen te komen",
+          "negeren": "Deze sensoren negeren",
+          "sensor_uren": "Reageert niet na",
+          "batterij_procent": "Batterij bijna leeg onder"
+        },
+        "data_description": {
+          "pir": "Ochtend: na de telefoon van de lader loopt iemand langs een van deze.",
+          "deuren": "Na thuiskomst wacht de begroeting tot een van deze opengaat.",
+          "negeren": "Doen niet mee met de planeet Sensoren."
+        }
+      },
+      "energie": {
+        "title": "Energie en boiler",
+        "data": {
+          "p1_import": "P1-meter: energie afgenomen",
+          "p1_export": "P1-meter: energie teruggeleverd",
+          "opbrengst": "Omvormer: totale opbrengst",
+          "omvormer_status": "Omvormer: status",
+          "boiler_temp": "Temperatuur boiler",
+          "boiler_vermogen": "Laadvermogen boiler (gemeten)",
+          "zon_start": "Zonneladen start bij teruglevering (kW)",
+          "zon_onder": "Zonneladen alleen als boiler onder (°C)",
+          "boiler_liters": "Inhoud boiler",
+          "basis_w": "Basisverbruik van het huis",
+          "wasmachine_w": "Wasmachine",
+          "vaatwasser_w": "Vaatwasser",
+          "koken_w": "Koken op inductie"
+        },
+        "data_description": {
+          "opbrengst": "Nodig voor het totale verbruik en het deel eigen zonnestroom.",
+          "zon_start": "De instelling van de warmtepomp-controller. Leeg: 2,5 kW.",
+          "zon_onder": "De instelling van de warmtepomp-controller. Leeg: 48 °C.",
+          "basis_w": "Wat het huis gebruikt zonder grote apparaten."
+        }
+      },
+      "ochtend": {
+        "title": "Ochtend: opstaan",
+        "data": {
+          "van": "Van",
+          "tot": "Tot",
+          "dagen": "Dagen",
+          "speaker": "Speaker (leeg = wandtablet)",
+          "muziek_annuleren": "Begroeting vervalt als er muziek speelt",
+          "muziekspeler": "Speler om op muziek te controleren (leeg = de speaker)",
+          "luisteren": "Luisteren na de begroeting",
+          "pir_minuten": "Maximaal wachten op beweging",
+          "tweede_minuten": "Tweede persoon binnen (overgeslagen)",
+          "deur_minuten": "Maximaal wachten op een deur",
+          "samen_minuten": "Samen thuiskomen binnen"
+        },
+        "data_description": {
+          "speaker": "Met de wandtablet krijg je de visual en kan Trinity luisteren.",
+          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt."
+        }
+      },
+      "middag": {
+        "title": "Middag: thuiskomen",
+        "data": {
+          "van": "Van",
+          "tot": "Tot",
+          "dagen": "Dagen",
+          "speaker": "Speaker (leeg = wandtablet)",
+          "muziek_annuleren": "Begroeting vervalt als er muziek speelt",
+          "muziekspeler": "Speler om op muziek te controleren (leeg = de speaker)",
+          "luisteren": "Luisteren na de begroeting",
+          "pir_minuten": "Maximaal wachten op beweging",
+          "tweede_minuten": "Tweede persoon binnen (overgeslagen)",
+          "deur_minuten": "Maximaal wachten op een deur",
+          "samen_minuten": "Samen thuiskomen binnen"
+        },
+        "data_description": {
+          "speaker": "Met de wandtablet krijg je de visual en kan Trinity luisteren.",
+          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt."
+        }
+      },
+      "avond": {
+        "title": "Avond: thuiskomen",
+        "data": {
+          "van": "Van",
+          "tot": "Tot",
+          "dagen": "Dagen",
+          "speaker": "Speaker (leeg = wandtablet)",
+          "muziek_annuleren": "Begroeting vervalt als er muziek speelt",
+          "muziekspeler": "Speler om op muziek te controleren (leeg = de speaker)",
+          "luisteren": "Luisteren na de begroeting",
+          "pir_minuten": "Maximaal wachten op beweging",
+          "tweede_minuten": "Tweede persoon binnen (overgeslagen)",
+          "deur_minuten": "Maximaal wachten op een deur",
+          "samen_minuten": "Samen thuiskomen binnen"
+        },
+        "data_description": {
+          "speaker": "Met de wandtablet krijg je de visual en kan Trinity luisteren.",
+          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt."
+        }
+      },
+      "nacht": {
+        "title": "Nacht: naar bed",
+        "data": {
+          "van": "Van",
+          "tot": "Tot",
+          "dagen": "Dagen",
+          "speaker": "Speaker (leeg = wandtablet)",
+          "muziek_annuleren": "Begroeting vervalt als er muziek speelt",
+          "muziekspeler": "Speler om op muziek te controleren (leeg = de speaker)",
+          "luisteren": "Luisteren na de begroeting",
+          "pir_minuten": "Maximaal wachten op beweging",
+          "tweede_minuten": "Tweede persoon binnen (overgeslagen)",
+          "deur_minuten": "Maximaal wachten op een deur",
+          "samen_minuten": "Samen thuiskomen binnen"
+        },
+        "data_description": {
+          "speaker": "Met de wandtablet krijg je de visual en kan Trinity luisteren.",
+          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt."
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "persoon": {
+      "initiate_flow": {
+        "user": "Persoon toevoegen"
+      },
+      "entry_type": "Persoon",
+      "step": {
+        "user": {
+          "title": "Persoon toevoegen",
+          "data": {
+            "naam": "Naam",
+            "persoon": "Persoon in Home Assistant",
+            "laadsensor": "Laadsensor (optioneel)",
+            "alarmcode": "Naam van de alarmcode",
+            "kind": "Kind",
+            "onderwerpen": "Onderwerpen"
+          },
+          "data_description": {
+            "persoon": "Voor thuiskomen, en om de telefoon te vinden. Leeg voor iemand zonder telefoon.",
+            "laadsensor": "Leeg: vanzelf gevonden op de telefoon van de persoon, ook na een nieuwe telefoon.",
+            "alarmcode": "Zoals Alarmo hem toont bij 'changed by'. Leeg: de naam.",
+            "kind": "Begroet in kindertaal, altijd vriendelijk.",
+            "onderwerpen": "Wat Trinity deze persoon vertelt, naast de groet."
+          }
+        },
+        "reconfigure": {
+          "title": "Persoon aanpassen",
+          "data": {
+            "naam": "Naam",
+            "persoon": "Persoon in Home Assistant",
+            "laadsensor": "Laadsensor (optioneel)",
+            "alarmcode": "Naam van de alarmcode",
+            "kind": "Kind",
+            "onderwerpen": "Onderwerpen"
+          },
+          "data_description": {
+            "persoon": "Voor thuiskomen, en om de telefoon te vinden. Leeg voor iemand zonder telefoon.",
+            "laadsensor": "Leeg: vanzelf gevonden op de telefoon van de persoon, ook na een nieuwe telefoon.",
+            "alarmcode": "Zoals Alarmo hem toont bij 'changed by'. Leeg: de naam.",
+            "kind": "Begroet in kindertaal, altijd vriendelijk.",
+            "onderwerpen": "Wat Trinity deze persoon vertelt, naast de groet."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Opgeslagen."
+      }
+    }
+  },
+  "selector": {
+    "dagen": {
+      "options": {
+        "ma": "maandag",
+        "di": "dinsdag",
+        "wo": "woensdag",
+        "do": "donderdag",
+        "vr": "vrijdag",
+        "za": "zaterdag",
+        "zo": "zondag"
+      }
+    },
+    "luisteren": {
+      "options": {
+        "bij_vraag": "Als het antwoord eindigt met een vraag",
+        "nooit": "Nooit"
+      }
+    },
+    "onderwerpen": {
+      "options": {
+        "zon_advies": "Zon-advies voor apparaten (ochtend)",
+        "energie_week": "Energie van het gezin vorige week (maandagochtend)",
+        "verbruik": "Verbruik van gisteren (ochtend)",
+        "meldingen": "Meldingen en storingen (ochtend)",
+        "planten": "Planten (middag)",
+        "sensoren": "Sensoren die niet reageren (middag)",
+        "herkomst": "Waar je vandaan komt (middag, avond)",
+        "ideeen": "Af en toe een idee (middag)",
+        "thee_weekend": "Thee en voetjes op de bank (weekendavond)",
+        "grapje": "Een vrolijke opmerking (avond)"
+      }
+    },
+    "moment": {
+      "options": {
+        "ochtend": "Ochtend",
+        "middag": "Middag",
+        "avond": "Avond",
+        "nacht": "Nacht"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "laatste": {
+        "name": "Laatste begroeting"
+      }
+    },
+    "switch": {
+      "aan": {
+        "name": "Begroetingen"
+      }
+    }
+  },
+  "services": {
+    "proefbegroeting": {
+      "name": "Proefbegroeting",
+      "description": "Laat de route langs het sterrenbeeld en de opdracht voor Trinity zien, zonder te praten tenzij je dat vraagt.",
+      "fields": {
+        "moment": {
+          "name": "Moment",
+          "description": "Ochtend, middag, avond of nacht."
+        },
+        "persoon": {
+          "name": "Persoon",
+          "description": "De naam zoals ingesteld bij de persoon."
+        },
+        "spreken": {
+          "name": "Uitspreken",
+          "description": "De begroeting ook echt laten uitspreken."
+        }
+      }
+    },
+    "sterrenbeelden_exporteren": {
+      "name": "Sterrenbeelden exporteren",
+      "description": "Geeft alle sterrenbeelden terug, om aan te passen en weer te importeren."
+    },
+    "sterrenbeelden_importeren": {
+      "name": "Sterrenbeelden importeren",
+      "description": "Vervangt de sterrenbeelden van de opgegeven momenten.",
+      "fields": {
+        "sterrenbeelden": {
+          "name": "Sterrenbeelden",
+          "description": "De uitkomst van het exporteren, per moment."
+        }
+      }
+    },
+    "sterrenbeelden_herstellen": {
+      "name": "Sterrenbeelden herstellen",
+      "description": "Terug naar de basisvoorbeelden, gemaakt uit de personen in de instellingen.",
+      "fields": {
+        "momenten": {
+          "name": "Momenten",
+          "description": "Leeg: alle vier."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "niet_geladen": {
+      "message": "Trinity Begroeting is niet geladen."
+    },
+    "sterrenbeeld_fout": {
+      "message": "Het sterrenbeeld klopt niet: {fouten}"
+    }
+  }
+}

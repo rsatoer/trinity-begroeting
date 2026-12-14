@@ -1,0 +1,159 @@
+"""De opdracht voor Trinity: de route langs het sterrenbeeld, met per ster een stukje tekst."""
+
+from __future__ import annotations
+
+import copy
+import logging
+import random
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.template import Template
+
+from .opslag import Opslag
+from .planeten import LEGE_GEGEVENS, Planeten
+from .sterrenbeelden import Keuzes, kies_optie, route, ster_doet_mee
+
+_LOGGER = logging.getLogger(__name__)
+
+GROETEN = ((12, "Goedemorgen"), (18, "Goedemiddag"), (24, "Goedenavond"))
+PLEK = {
+    "ochtend": ("die net is opgestaan", "die net zijn opgestaan"),
+    "middag": ("die net thuiskomt", "die net thuiskomen"),
+    "avond": ("die net thuiskomt", "die net thuiskomen"),
+    "nacht": ("die naar bed gaat", "die naar bed gaan"),
+}
+
+
+@dataclass
+class Wie:
+    """Voor wie de begroeting is. Bij de nachtwens kunnen het twee mensen samen zijn."""
+
+    naam: str
+    kind: bool = False
+    huisgenoten: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Opdracht:
+    tekst: str
+    reserve: str
+    route: list[dict[str, str]]
+    luisteren_bij_vraag: bool
+    geen_luisteren: bool
+
+
+def _groet(nu: datetime) -> str:
+    return next(woord for uur, woord in GROETEN if nu.hour < uur)
+
+
+class Opdrachtmaker:
+    """Loopt de route af en maakt de opdracht en de reservetekst."""
+
+    def __init__(self, hass: HomeAssistant, opslag: Opslag, planeten: Planeten) -> None:
+        self.hass = hass
+        self.opslag = opslag
+        self.planeten = planeten
+
+    async def _render(self, sjabloon: str, variabelen: dict[str, Any]) -> str:
+        if not sjabloon:
+            return ""
+        tekst = Template(sjabloon, self.hass).async_render(variabelen, parse_result=False)
+        return " ".join(str(tekst).split())
+
+    async def maak(
+        self,
+        moment: str,
+        wie: Wie,
+        nu: datetime,
+        herkomst: str | None = None,
+        kans: Callable[[], float] = random.random,
+    ) -> Opdracht:
+        sb = self.opslag.sterrenbeeld(moment)
+        lichamen = sb["lichamen"]
+        pad = route(sb, Keuzes(persoon=wie.naam, dag=nu.weekday(), herkomst=herkomst, kans=kans))
+        minuut = nu.hour * 60 + nu.minute
+
+        variabelen: dict[str, Any] = copy.deepcopy(LEGE_GEGEVENS)
+        variabelen.update(
+            {
+                "persoon": wie.naam,
+                "tijd": nu.strftime("%H:%M"),
+                "groet": _groet(nu),
+                "moment": moment,
+                "kind": wie.kind,
+                "huisgenoten": wie.huisgenoten,
+                "huisgenoot": wie.huisgenoten[0] if wie.huisgenoten else "een huisgenoot",
+                "keuze": "",
+            }
+        )
+
+        stukken: list[str] = []
+        reserves: list[str] = []
+        verslag: list[dict[str, str]] = []
+        vraag = False
+        geen_luisteren = False
+        opgehaald: set[str] = set()
+
+        for sleutel in pad:
+            lichaam = lichamen[sleutel]
+            soort = lichaam.get("soort")
+            naam = lichaam.get("naam") or soort
+            if soort == "zon":
+                verslag.append({"soort": soort, "naam": naam, "bijdrage": moment})
+            elif soort == "nevel":
+                verslag.append({"soort": soort, "naam": naam, "bijdrage": wie.naam})
+            elif soort == "planeet":
+                bron = lichaam.get("bron", "")
+                if bron in opgehaald:
+                    continue
+                gegevens, samenvatting = await self.planeten.haal(bron, wie.naam, nu)
+                variabelen.update(gegevens)
+                opgehaald.add(bron)
+                verslag.append({"soort": soort, "naam": naam, "bijdrage": samenvatting})
+            elif soort == "ster":
+                doet_mee, reden = ster_doet_mee(lichaam, nu.weekday(), minuut, kans)
+                if not doet_mee:
+                    verslag.append({"soort": soort, "naam": naam, "bijdrage": f"overgeslagen: {reden}"})
+                    continue
+                opties = lichaam.get("opties") or []
+                if opties:
+                    index = kies_optie(opties, self.opslag.vorige_optie(f"{moment}.{sleutel}.{wie.naam}"), kans)
+                    if index is not None:
+                        self.opslag.zet_optie(f"{moment}.{sleutel}.{wie.naam}", index)
+                        variabelen["keuze"] = await self._render(opties[index], variabelen)
+                try:
+                    stuk = await self._render(lichaam.get("tekst", ""), variabelen)
+                    reserve = await self._render(lichaam.get("reserve", ""), variabelen)
+                except Exception as fout:  # noqa: BLE001 - een kapotte ster slaan we over
+                    _LOGGER.warning("Ster %s (%s) gaf een fout: %s", naam, sleutel, fout)
+                    verslag.append({"soort": soort, "naam": naam, "bijdrage": f"fout: {fout}"})
+                    continue
+                if stuk:
+                    stukken.append(stuk)
+                    vraag = vraag or bool(lichaam.get("vraag"))
+                    geen_luisteren = geen_luisteren or bool(lichaam.get("geen_luisteren"))
+                if reserve:
+                    reserves.append(reserve)
+                verslag.append({"soort": soort, "naam": naam, "bijdrage": stuk or "zegt nu niets"})
+            elif soort == "satelliet":
+                verslag.append({"soort": soort, "naam": naam, "bijdrage": ""})
+
+        kop = (
+            f"Je bent Trinity en begroet {wie.naam}, {PLEK[moment][1 if ' en ' in wie.naam else 0]}. "
+            f"Het is {nu.strftime('%H:%M')}. "
+            "Maak van de punten hieronder één korte, natuurlijke begroeting in het Nederlands, zonder opsomming "
+            "en zonder de punten letterlijk voor te lezen. Gebruik alleen de gegevens die hier staan en verzin "
+            "geen getallen."
+        )
+        tekst = kop + "\n" + "\n".join(f"- {stuk}" for stuk in stukken)
+        return Opdracht(
+            tekst=tekst,
+            reserve=" ".join(reserves) or f"{_groet(nu)} {wie.naam}.",
+            route=verslag,
+            luisteren_bij_vraag=vraag,
+            geen_luisteren=geen_luisteren,
+        )

@@ -1,0 +1,31 @@
+{
+  "entity": {
+    "sensor": {
+      "laatste": {
+        "default": "mdi:human-greeting-variant"
+      }
+    },
+    "switch": {
+      "aan": {
+        "default": "mdi:star-four-points",
+        "state": {
+          "off": "mdi:star-four-points-outline"
+        }
+      }
+    }
+  },
+  "services": {
+    "proefbegroeting": {
+      "service": "mdi:star-shooting"
+    },
+    "sterrenbeelden_exporteren": {
+      "service": "mdi:export"
+    },
+    "sterrenbeelden_importeren": {
+      "service": "mdi:import"
+    },
+    "sterrenbeelden_herstellen": {
+      "service": "mdi:restore"
+    }
+  }
+}
