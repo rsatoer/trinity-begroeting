@@ -17,6 +17,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from . import paneel
 from .const import DOMAIN
+from .logboek import Logboek
 from .motor import Motor, personen_uit
 from .opslag import Opslag
 from .sterrenbeelden import MOMENTEN, controleer
@@ -36,6 +37,7 @@ DIENST_HERSTEL = "sterrenbeelden_herstellen"
 class Gegevens:
     motor: Motor
     opslag: Opslag
+    logboek: Logboek
 
 
 type BegroetingEntry = ConfigEntry[Gegevens]
@@ -51,8 +53,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: BegroetingEntry) -> bool
     personen = personen_uit(entry)
     opslag = Opslag(hass, entry.entry_id)
     await opslag.laad([p.info() for p in personen])
-    motor = Motor(hass, entry, opslag)
-    entry.runtime_data = Gegevens(motor=motor, opslag=opslag)
+    logboek = Logboek(hass, entry.entry_id)
+    await logboek.laad()
+    motor = Motor(hass, entry, opslag, logboek)
+    entry.runtime_data = Gegevens(motor=motor, opslag=opslag, logboek=logboek)
     motor.start()
     entry.async_on_unload(motor.stop)
     entry.async_on_unload(entry.add_update_listener(_herlaad))
@@ -63,6 +67,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BegroetingEntry) -> bool
 
 async def async_unload_entry(hass: HomeAssistant, entry: BegroetingEntry) -> bool:
     paneel.verberg_paneel(hass)
+    await entry.runtime_data.logboek.bewaar()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 

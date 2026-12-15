@@ -142,6 +142,24 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 @keyframes draai{to{transform:rotate(360deg)}}
 .draait .trinity .armen{animation:draai 90s linear infinite}
 .trinitynaam{position:absolute;right:46px;bottom:8px;font-size:11px;letter-spacing:3px;color:#8EA3CC;pointer-events:none}
+.logboek{display:none;flex:1;flex-direction:column;gap:12px;min-width:0}
+.logmodus .la,.logmodus .hemel,.logmodus .zij,.logmodus .kop label,.logmodus [data-actie=proef],.logmodus [data-actie=bewaar],.logmodus [data-actie=inst]{display:none}
+.logmodus .logboek{display:flex}
+.tab.logtab{margin-left:6px}
+.logbalk{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;background:var(--paneel);border:1px solid var(--rand)}
+.legenda{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--zacht)}
+.legenda span{display:inline-flex;align-items:center;gap:6px}
+.stip{width:9px;height:9px;border-radius:50%;flex:0 0 9px;display:inline-block}
+.stip.gebeurtenis{background:#8FB8F0}.stip.wacht{background:#FFD27A}.stip.overgeslagen{background:#7F8BA6}.stip.begroet{background:#5DCAA5}.stip.fout{background:#F07A7A}
+.wachtnu{padding:10px 14px;border-radius:12px;background:#14110A;border:1px solid #5A4416;color:#FFE2A0;font-size:13px}
+.regels{border-radius:16px;background:var(--paneel);border:1px solid var(--rand);overflow:auto;max-height:calc(100vh - 230px)}
+.regel{display:grid;grid-template-columns:64px 12px minmax(0,1fr);gap:4px 10px;align-items:baseline;padding:8px 14px;border-bottom:1px solid #121D3C;font-size:13.5px;line-height:1.45}
+.regel:last-child{border-bottom:0}
+.regel .tijd{color:var(--zacht);font-variant-numeric:tabular-nums}
+.regel .wie{display:inline-block;margin-right:8px;padding:1px 8px;border-radius:999px;background:#13234A;color:#A9D4FF;font-size:12px}
+.regel .ent{grid-column:3;font:11.5px ui-monospace,Menlo,Consolas,monospace;color:#7F95C2;word-break:break-all}
+.regel.overgeslagen .tekst{color:#C3CCE0}.regel.fout .tekst{color:#FFB3B3}.regel.begroet .tekst{color:#C9F5E4}
+.leeg{padding:24px;color:var(--zacht);font-size:14px}
 @media (max-width:1250px){.app{padding:12px 14px 14px}.kop{gap:10px 12px}.titel .sub,.kop .lbl{display:none}.titel h1{font-size:19px}.tab{padding:0 11px}.la{flex-basis:170px;padding:12px}.knop{padding:0 13px}}
 @media (max-width:820px){.la{flex:1 1 100%;max-height:none;flex-direction:row;flex-wrap:wrap}.la>div{flex:1 1 160px}.zij{max-width:none;max-height:none}}
 @media (prefers-reduced-motion:reduce){.rm .laag,.rm .wolk,.rm .vallend,.rm .tw,.rm .armen,.rm .route{animation:none!important}}
@@ -302,6 +320,7 @@ class TrinitySterrenhemel extends HTMLElement {
             <div class="scroller" tabindex="0"><div class="omhulsel"><div class="podium"></div></div></div>
           </main>
           <section class="zij" aria-label="Details"></section>
+          <section class="logboek" aria-label="Logboek"></section>
         </div>
       </div>`;
     this._koppel();
@@ -337,6 +356,7 @@ class TrinitySterrenhemel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    clearInterval(this._logTimer);
     this._waarnemer?.disconnect();
     window.removeEventListener("pointermove", this._beweegFn);
     window.removeEventListener("pointerup", this._omhoogFn);
@@ -393,9 +413,11 @@ class TrinitySterrenhemel extends HTMLElement {
 
   _kop() {
     const r = this.shadowRoot;
-    r.querySelector(".tabs").innerHTML = MOMENTEN.map(
-      (m) => `<button class="tab ${m === this.s.moment ? "aan" : ""}" data-moment="${m}">${MOMENTNAAM[m]}${this.gewijzigd.has(m) ? '<span class="punt"></span>' : ""}</button>`
-    ).join("");
+    r.querySelector(".tabs").innerHTML =
+      MOMENTEN.map(
+        (m) => `<button class="tab ${m === this.s.moment && !this.s.logboek ? "aan" : ""}" data-moment="${m}">${MOMENTNAAM[m]}${this.gewijzigd.has(m) ? '<span class="punt"></span>' : ""}</button>`
+      ).join("") + `<button class="tab logtab ${this.s.logboek ? "aan" : ""}" data-logboek="1">Logboek</button>`;
+    r.querySelector(".app").classList.toggle("logmodus", !!this.s.logboek);
     const namen = [...this.data.personen.map((p) => p.naam), "Gast"];
     if (this.s.moment === "nacht" && this.data.personen.filter((p) => !p.kind).length > 1) {
       namen.push(this.data.personen.filter((p) => !p.kind).map((p) => p.naam).join(" en "));
@@ -721,6 +743,12 @@ class TrinitySterrenhemel extends HTMLElement {
 
   _invoer(e, klaar) {
     const t = e.target;
+    if (t.dataset.logveld) {
+      if (!klaar) return;
+      this.s[t.dataset.logveld] = t.value;
+      this._logboekLaad();
+      return;
+    }
     if (t.dataset.veld === "persoon") {
       this.s.persoon = t.value;
       return;
@@ -797,7 +825,19 @@ class TrinitySterrenhemel extends HTMLElement {
       return;
     }
     if (t.dataset.nieuw) return this._nieuw(t.dataset.nieuw);
+    if (t.dataset.logboek) {
+      this.s.logboek = true;
+      this._kop();
+      this._logboekLaad();
+      clearInterval(this._logTimer);
+      this._logTimer = setInterval(() => this.isConnected && this.s.logboek && this._logboekLaad(true), 20000);
+      return;
+    }
+    if (t.dataset.actie === "log-vernieuw") return this._logboekLaad();
+    if (t.dataset.actie === "log-kopieer") return this._kopieer();
     if (t.dataset.moment) {
+      this.s.logboek = false;
+      clearInterval(this._logTimer);
       this.s.moment = t.dataset.moment;
       this.s.sel = null;
       this.s.lijn = null;
@@ -968,6 +1008,76 @@ class TrinitySterrenhemel extends HTMLElement {
     } catch (fout) {
       this._melding(`Weergave bewaren lukte niet: ${fout.message || fout}`, true);
     }
+  }
+
+  // ------------------------------------------------------------------ logboek
+
+  async _logboekLaad(stil = false) {
+    const vandaag = new Date().toLocaleDateString("sv-SE");
+    if (this.s.logDag === undefined) this.s.logDag = vandaag;
+    try {
+      this.log = await this._hass.callWS({
+        type: "trinity_begroeting/logboek",
+        dag: this.s.logDag || null,
+        persoon: this.s.logPersoon || null,
+      });
+      this._logboekTeken(vandaag);
+    } catch (fout) {
+      if (!stil) this._melding(`Logboek laden lukte niet: ${fout.message || fout}`, true);
+    }
+  }
+
+  _logboekTeken(vandaag) {
+    const el = this.shadowRoot.querySelector(".logboek");
+    const log = this.log;
+    const dagen = [...new Set([vandaag, ...log.dagen])].sort().reverse();
+    const dagNaam = (d) => (d === vandaag ? "Vandaag" : new Date(d + "T12:00").toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" }));
+    const personen = this.data.personen.map((p) => p.naam);
+    const wacht = log.kop.wacht_nu || [];
+    const regels = log.regels
+      .map((r) => {
+        const wie = [r.persoon, r.moment].filter(Boolean).join(" · ");
+        const ent = r.entity ? `${r.entity}${"van" in r ? ` ${r.van} → ${r.naar}` : ""}` : "";
+        const tijd = this.s.logDag ? r.t.slice(11, 19) : `${r.t.slice(5, 10)} ${r.t.slice(11, 16)}`;
+        return `<div class="regel ${esc(r.soort)}"><span class="tijd">${esc(tijd)}</span><span class="stip ${esc(r.soort)}" title="${esc(r.soort)}"></span><span class="tekst">${wie ? `<span class="wie">${esc(wie)}</span>` : ""}${esc(r.tekst)}</span>${ent ? `<span class="ent">${esc(ent)}</span>` : ""}</div>`;
+      })
+      .join("");
+    el.innerHTML = `
+      <div class="logbalk">
+        <select data-logveld="logDag" aria-label="Dag">${dagen.map((d) => `<option value="${d}" ${d === this.s.logDag ? "selected" : ""}>${esc(dagNaam(d))}</option>`).join("")}<option value="" ${!this.s.logDag ? "selected" : ""}>Alle dagen</option></select>
+        <select data-logveld="logPersoon" aria-label="Persoon"><option value="">Iedereen</option>${personen.map((n) => `<option ${n === this.s.logPersoon ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+        <button class="knop" data-actie="log-vernieuw">Vernieuw</button>
+        <button class="knop goud" data-actie="log-kopieer">Kopieer</button>
+        <div class="ruimte"></div>
+        <div class="legenda"><span><i class="stip begroet"></i>begroet</span><span><i class="stip wacht"></i>wacht</span><span><i class="stip overgeslagen"></i>overgeslagen</span><span><i class="stip fout"></i>fout</span><span><i class="stip gebeurtenis"></i>gebeurtenis</span></div>
+      </div>
+      ${wacht.length ? `<div class="wachtnu">Wacht nu: ${wacht.map((w) => `<b>${esc(w.naam)}</b> · ${esc(w.wat)}`).join(" &nbsp; ")}</div>` : ""}
+      ${log.kop.begroetingen_aan ? "" : '<div class="wachtnu" style="background:#3A1520;border-color:#7A2E3A;color:#FFB3BF">De begroetingen staan uit (schakelaar Begroetingen).</div>'}
+      <div class="regels">${regels || '<div class="leeg">Nog niets gebeurd op deze dag.</div>'}</div>`;
+  }
+
+  async _kopieer() {
+    const tekst = this.log?.tekst;
+    if (!tekst) return;
+    let gelukt = false;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(tekst);
+        gelukt = true;
+      }
+    } catch (_) {}
+    if (!gelukt) {
+      const ta = document.createElement("textarea");
+      ta.value = tekst;
+      ta.style.cssText = "position:fixed;left:-9999px;top:0";
+      this.shadowRoot.appendChild(ta);
+      ta.select();
+      try {
+        gelukt = document.execCommand("copy");
+      } catch (_) {}
+      ta.remove();
+    }
+    this._melding(gelukt ? "Gekopieerd. Plak het in het gesprek met Claude." : "Kopiëren lukte niet in deze browser.", !gelukt);
   }
 
   _melding(tekst, fout = false) {
