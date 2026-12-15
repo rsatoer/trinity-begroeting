@@ -20,11 +20,29 @@ Trinity begroet wie opstaat, thuiskomt of naar bed gaat: op de wandtablet met de
 
 ## Instellen
 
+De integratie vult vooraf in wat hij kan vinden: de Trinity-tablet, het alarm, het weer, de assistent met
+"Trinity" in de naam, Piper, bewegingssensoren in de ruimte van de tablet en in de keuken, deursensoren, de
+P1-meter (HomeWizard), de omvormer (SMA), de warmtepomp-controller, een speaker in de slaapkamer, en een persoon
+per persoon in Home Assistant. Jij past aan wat niet klopt. Een onderdeel dat je zelf hebt opgeslagen, vult hij
+daarna niet meer aan.
+
 1. **Bij het toevoegen**: de wandtablet, het alarm en het weer.
 2. **Personen**: Settings › Devices & services › Trinity Begroeting › **Persoon toevoegen**. Per persoon de
    naam, de persoon in Home Assistant, de naam van de alarmcode en de onderwerpen. De laadsensor van de
    telefoon zoekt de integratie zelf via de persoon, ook na een nieuwe telefoon.
-3. **Opties** (Configure): Sensoren, Energie en boiler, en per moment de tijden, de dagen en de speaker.
+3. **Opties** (Configure): Sensoren, Plaatsen, Energie en boiler, en per moment de tijden, de dagen en de speaker.
+
+### Plaatsen
+
+Kom je thuis van een plek waar je lang genoeg was, dan vraagt Trinity daar persoonlijk naar.
+
+- Een plek telt alleen als de zone een **label** heeft (Settings › Areas, labels & zones › Zones).
+- Trinity krijgt de naam van de plek, hoe lang je er was, en per label de naam en de **beschrijving** van dat
+  label (Settings › Areas, labels & zones › Labels). Zet in de beschrijving wie daar wonen en hoe ze bij jullie
+  horen, of de toon: "werkplek; begroet plagerig".
+- Onder Configure › Plaatsen: hoe lang je er minimaal moet zijn (standaard 30 minuten; een korte doortocht telt
+  niet en overschrijft de vorige plek niet) en hoe lang na vertrek de plek nog telt (standaard 60 minuten).
+- In een sterrenbeeld kan een nevel met de keuze herkomst ook op een label kiezen: `label:werk`.
 
 ## Hoe het werkt
 
@@ -50,6 +68,20 @@ Elke begroeting is een route langs een sterrenbeeld:
 
 De basisvoorbeelden worden gemaakt uit de personen en hun onderwerpen. Zolang je een sterrenbeeld niet zelf
 aanpast, volgt het de personen in de instellingen.
+
+### De sterrenhemel
+
+In de zijbalk staat **Begroetingen** (alleen voor beheerders). Daar pas je de sterrenbeelden aan:
+
+- Kies bovenaan het moment. Sleep een planeet, ster of nevel uit de lijst links naar de hemel, of klik erop.
+- Sleep een hemellichaam om het te verplaatsen. Trek vanaf het bolletje ernaast een lijn naar een ander.
+  Klik op een lijn om de voorwaarde te zetten (bij een nevel) of hem weg te halen.
+- Klik op een ster om de tekst aan te passen: **Eenvoudig** (tekst met velden als `{{ persoon }}`) of **Code**
+  (Jinja). Daaronder dagen, tijden, kans en of Trinity daarna luistert.
+- **Proefbegroeting** laat de route oplichten en toont de opdracht voor Trinity, ook met wijzigingen die nog
+  niet zijn opgeslagen. **Laat horen** spreekt hem echt uit. Niets werkt mee voordat je op **Opslaan** drukt.
+- Met het tandwiel zet je de bewegende hemel (sterren, nevels, vallende sterren, het stelsel van Trinity) aan
+  of uit, en herstel je een moment naar het basisvoorbeeld.
 
 ## Acties
 

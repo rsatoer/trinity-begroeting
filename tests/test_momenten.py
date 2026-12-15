@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.trinity_begroeting.const import DOMAIN
 
-from .conftest import ALARM, DEUR, LADER_ROBERT, LADER_SALINA, PIR
+from .conftest import ALARM, DEUR, LADER_ROBERT, LADER_SALINA, PIR, zone
 
 TZ = ZoneInfo("Europe/Amsterdam")
 
@@ -80,6 +80,7 @@ async def test_niet_buiten_de_ochtend(hass: HomeAssistant, freezer, entry, vraag
 
 
 async def test_avond_thuiskomst_wacht_op_deur(hass: HomeAssistant, freezer, entry, vraag) -> None:
+    zone(hass, "massagepraktijk", "massagepraktijk", "werk", "werkplek; begroet plagerig")
     _op(freezer, 17, 0)
     hass.states.async_set("person.salina", "massagepraktijk")
     await _klaar(hass)
@@ -95,7 +96,62 @@ async def test_avond_thuiskomst_wacht_op_deur(hass: HomeAssistant, freezer, entr
     assert len(vraag) == 1
     assert "Salina" in vraag[0].data["tekst"]
     assert "massagepraktijk" in vraag[0].data["tekst"]
+    assert "werk: werkplek; begroet plagerig" in vraag[0].data["tekst"]
+    assert "2 uur" in vraag[0].data["tekst"]
     assert vraag[0].data["luisteren"] is True  # de ster Waar vandaan stelt een vraag
+
+
+async def _thuis(hass, freezer, persoon, stappen) -> None:
+    for uur, minuut, staat in stappen:
+        _op(freezer, uur, minuut)
+        hass.states.async_set(persoon, staat)
+        await _klaar(hass)
+    hass.states.async_set(DEUR, "on")
+    await _klaar(hass)
+    hass.states.async_set(DEUR, "off")
+    await _klaar(hass)
+
+
+async def test_familie_uit_de_beschrijving_van_het_label(hass: HomeAssistant, freezer, entry, vraag) -> None:
+    zone(
+        hass, "Chris en truus", "chris_en_truus", "familie", "Chris en Truus zijn de bonusvader en de moeder van Salina"
+    )
+    await _thuis(hass, freezer, "person.salina", [(13, 0, "Chris en truus"), (16, 10, "not_home"), (16, 40, "home")])
+    assert len(vraag) == 1
+    assert "Chris en truus" in vraag[0].data["tekst"]
+    assert "bonusvader" in vraag[0].data["tekst"]
+
+
+async def test_doorrijden_overschrijft_de_plek_niet(hass: HomeAssistant, freezer, entry, vraag) -> None:
+    zone(hass, "curium", "curium", "werk", "werkplek")
+    zone(hass, "streetrun", "streetrun")
+    await _thuis(
+        hass,
+        freezer,
+        "person.rsatoer",
+        [(13, 0, "curium"), (17, 0, "not_home"), (17, 20, "streetrun"), (17, 25, "not_home"), (17, 45, "home")],
+    )
+    assert len(vraag) == 1
+    assert "curium" in vraag[0].data["tekst"]
+    assert "streetrun" not in vraag[0].data["tekst"]
+
+
+async def test_plek_zonder_label_telt_niet(hass: HomeAssistant, freezer, entry, vraag) -> None:
+    zone(hass, "kimmie", "kimmie")
+    await _thuis(hass, freezer, "person.salina", [(13, 0, "kimmie"), (15, 0, "not_home"), (15, 20, "home")])
+    assert len(vraag) == 1
+    assert "kimmie" not in vraag[0].data["tekst"]
+
+
+async def test_te_kort_of_te_lang_geleden(hass: HomeAssistant, freezer, entry, vraag) -> None:
+    zone(hass, "kimmie", "kimmie", "vrienden", "vrienden van Salina")
+    # 20 minuten bij kimmie: te kort
+    await _thuis(hass, freezer, "person.salina", [(12, 30, "kimmie"), (12, 50, "not_home"), (13, 10, "home")])
+    # Robert: 2 uur weg, maar pas na 90 minuten thuis: te lang geleden
+    zone(hass, "curium", "curium", "werk", "werkplek")
+    await _thuis(hass, freezer, "person.rsatoer", [(13, 0, "curium"), (15, 0, "not_home"), (16, 30, "home")])
+    assert len(vraag) == 2
+    assert all("kimmie" not in c.data["tekst"] and "curium" not in c.data["tekst"] for c in vraag)
 
 
 async def test_middag_alarm_met_code_van_kind(hass: HomeAssistant, freezer, entry, vraag) -> None:

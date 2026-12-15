@@ -33,6 +33,7 @@
         "menu_options": {
           "algemeen": "Algemeen",
           "sensoren": "Sensoren",
+          "plaatsen": "Plaatsen",
           "energie": "Energie en boiler",
           "ochtend": "Ochtend: opstaan",
           "middag": "Middag: thuiskomen",
@@ -72,6 +73,18 @@
           "pir": "Ochtend: na de telefoon van de lader loopt iemand langs een van deze.",
           "deuren": "Na thuiskomst wacht de begroeting tot een van deze opengaat.",
           "negeren": "Doen niet mee met de planeet Sensoren."
+        }
+      },
+      "plaatsen": {
+        "title": "Plaatsen",
+        "description": "Een plek telt als hij een label heeft. Trinity krijgt de naam van de plek en de beschrijving van de labels (Settings › Areas, labels & zones › Labels).",
+        "data": {
+          "herkomst_minuten": "Minimale tijd op een plek",
+          "herkomst_telt_minuten": "Plek telt na vertrek"
+        },
+        "data_description": {
+          "herkomst_minuten": "Korter (door een zone heen rijden) telt niet.",
+          "herkomst_telt_minuten": "Later thuis: geen vraag over de plek."
         }
       },
       "energie": {
@@ -255,7 +268,7 @@
         "meldingen": "Meldingen en storingen (ochtend)",
         "planten": "Planten (middag)",
         "sensoren": "Sensoren die niet reageren (middag)",
-        "herkomst": "Waar je vandaan komt (middag, avond)",
+        "herkomst": "De plek waar je vandaan komt, als die een label heeft (middag, avond)",
         "ideeen": "Af en toe een idee (middag)",
         "thee_weekend": "Thee en voetjes op de bank (weekendavond)",
         "grapje": "Een vrolijke opmerking (avond)"

@@ -30,6 +30,7 @@ class Opslag:
         self.data.setdefault("begroet", {})
         self.data.setdefault("herkomst", {})
         self.data.setdefault("opties", {})
+        self.data.setdefault("weergave", {})
         # Basisvoorbeelden die nog niet met de hand zijn aangepast, volgen de personen in de instellingen.
         for moment, sb in alle_standaard(personen).items():
             if not self.data["aangepast"].get(moment) or moment not in self.data["sterrenbeelden"]:
@@ -80,9 +81,12 @@ class Opslag:
 
     # Herkomst: de laatste zone waar iemand was
 
-    def zet_herkomst(self, naam: str, zone: str, binnen: datetime, verlaten: datetime) -> None:
+    def zet_herkomst(
+        self, naam: str, zone: str, binnen: datetime, verlaten: datetime, zone_id: str | None = None
+    ) -> None:
         self.data["herkomst"][naam.lower()] = {
             "zone": zone,
+            "zone_id": zone_id,
             "binnen": binnen.isoformat(),
             "verlaten": verlaten.isoformat(),
         }

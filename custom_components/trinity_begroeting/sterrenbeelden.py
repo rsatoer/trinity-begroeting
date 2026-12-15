@@ -136,8 +136,9 @@ STERREN: dict[str, dict[str, Any]] = {
     "herkomst": {
         "naam": "Waar vandaan",
         "tekst": (
-            "{% if herkomst.zone %}{{ persoon }} komt net van {{ herkomst.zone }}. "
-            "Vraag op een passende manier hoe het daar was.{% endif %}"
+            "{% if herkomst.zone %}{{ persoon }} komt net van {{ herkomst.zone }} en was daar {{ herkomst.duur }}. "
+            "Wat we over deze plek weten: {{ herkomst.beschrijving }}. "
+            "Heet {{ persoon }} welkom thuis en vraag op een persoonlijke, passende manier hoe het was.{% endif %}"
         ),
         "reserve": "",
         "vraag": True,
@@ -393,6 +394,7 @@ class Keuzes:
     persoon: str
     dag: int  # 0 = maandag
     herkomst: str | None = None
+    labels: list[str] = field(default_factory=list)
     kans: Callable[[], float] = field(default=random.random)
 
 
@@ -414,7 +416,8 @@ def _past(keuze: str, als: str, k: Keuzes) -> bool:
     if keuze == "herkomst":
         if k.herkomst is None:
             return "geen" in waarden
-        return k.herkomst.strip().lower() in waarden
+        labels = {f"label:{label.strip().lower()}" for label in k.labels}
+        return k.herkomst.strip().lower() in waarden or bool(labels & set(waarden))
     if keuze == "kans":
         try:
             return k.kans() * 100 < float(waarden[0])

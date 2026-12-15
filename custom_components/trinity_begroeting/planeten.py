@@ -12,6 +12,8 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import label_registry as lr
+from homeassistant.util import slugify
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -21,6 +23,8 @@ from .const import (
     CONF_BOILER_TEMP,
     CONF_BOILER_VERMOGEN,
     CONF_EXPORT,
+    CONF_HERKOMST_MINUTEN,
+    CONF_HERKOMST_TELT,
     CONF_IMPORT,
     CONF_KOKEN_W,
     CONF_NEGEREN,
@@ -33,6 +37,7 @@ from .const import (
     CONF_ZON_ONDER,
     CONF_ZON_START,
     STANDAARD_ENERGIE,
+    STANDAARD_PLAATSEN,
     STANDAARD_SENSOREN,
 )
 from .opslag import Opslag
@@ -59,8 +64,7 @@ WEERSOORTEN = {
 }
 NATTE_SOORTEN = ("rainy", "pouring", "lightning-rainy", "snowy", "snowy-rainy", "hail", "fog")
 DAGNAMEN = ("maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag")
-HERKOMST_UREN = 2
-HERKOMST_MINIMAAL_MIN = 15
+MAX_BESCHRIJVING = 500
 STORINGSWOORDEN = ("fout", "error", "fault", "fehler", "störung", "storing")
 MAX_LIJST = 6  # langere lijsten maken de opdracht te lang; Trinity noemt dan de eerste en het aantal
 
@@ -70,6 +74,41 @@ def _getal(waarde: Any) -> float | None:
         return float(waarde)
     except (TypeError, ValueError):
         return None
+
+
+def zone_id_voor(hass: HomeAssistant, naam: str) -> str | None:
+    """De zone bij de naam die de persoon als staat heeft (zoals "massagepraktijk")."""
+    for staat in hass.states.async_all("zone"):
+        if staat.name.strip().lower() == naam.strip().lower():
+            return staat.entity_id
+    kandidaat = f"zone.{slugify(naam)}"
+    return kandidaat if hass.states.get(kandidaat) else None
+
+
+def zone_labels(hass: HomeAssistant, zone_id: str | None) -> list[dict[str, str]]:
+    """De labels van een zone, met de beschrijving die in Home Assistant bij het label staat."""
+    if not zone_id:
+        return []
+    entry = er.async_get(hass).async_get(zone_id)
+    if entry is None:
+        return []
+    register = lr.async_get(hass)
+    uit = []
+    for label_id in sorted(entry.labels):
+        label = register.async_get_label(label_id)
+        if label is not None:
+            regels = [" ".join(regel.split()) for regel in (label.description or "").splitlines()]
+            beschrijving = "; ".join(regel for regel in regels if regel)[:MAX_BESCHRIJVING]
+            uit.append({"naam": label.name, "beschrijving": beschrijving})
+    return uit
+
+
+def duur_tekst(minuten: int) -> str:
+    if minuten < 60:
+        return f"{minuten} minuten"
+    halve = round(minuten / 30) / 2
+    tekst = f"{halve:g}".replace(".", ",")
+    return f"{tekst} uur"
 
 
 def _kap(lijst: list[str]) -> list[str]:
@@ -96,6 +135,10 @@ class Planeten:
         if sleutel in self.opties and self.opties[sleutel] not in (None, ""):
             return self.opties[sleutel]
         return STANDAARD_ENERGIE.get(sleutel, STANDAARD_SENSOREN.get(sleutel))
+
+    def _plaats(self, sleutel: str) -> Any:
+        waarde = self.opties.get(sleutel)
+        return STANDAARD_PLAATSEN[sleutel] if waarde in (None, "") else waarde
 
     def _staat_getal(self, entity_id: str | None) -> float | None:
         if not entity_id:
@@ -278,22 +321,40 @@ class Planeten:
         )
         return {"verbruik": verbruik}, samenvatting
 
-    # Herkomst
+    # Herkomst: de laatste plek met een label waar iemand lang genoeg was
 
     async def _herkomst(self, persoon: str, nu: datetime) -> tuple[dict[str, Any], str]:
+        leeg = dict(LEGE_GEGEVENS["herkomst"])
         info = self.opslag.herkomst(persoon)
-        if info:
-            binnen = dt_util.parse_datetime(info["binnen"])
-            verlaten = dt_util.parse_datetime(info["verlaten"])
-            if (
-                binnen
-                and verlaten
-                and nu - verlaten <= timedelta(hours=HERKOMST_UREN)
-                and verlaten - binnen >= timedelta(minutes=HERKOMST_MINIMAAL_MIN)
-            ):
-                minuten = round((nu - verlaten).total_seconds() / 60)
-                return {"herkomst": {"zone": info["zone"], "minuten_geleden": minuten}}, f"komt van {info['zone']}"
-        return {"herkomst": {"zone": None, "minuten_geleden": None}}, "geen herkomst"
+        if not info:
+            return {"herkomst": leeg}, "geen plek"
+        binnen = dt_util.parse_datetime(info["binnen"])
+        verlaten = dt_util.parse_datetime(info["verlaten"])
+        if binnen is None or verlaten is None:
+            return {"herkomst": leeg}, "geen plek"
+        minimaal = timedelta(minutes=float(self._plaats(CONF_HERKOMST_MINUTEN)))
+        telt = timedelta(minutes=float(self._plaats(CONF_HERKOMST_TELT)))
+        if verlaten - binnen < minimaal:
+            return {"herkomst": leeg}, f"{info['zone']}: te kort"
+        if nu - verlaten > telt:
+            return {"herkomst": leeg}, f"{info['zone']}: te lang geleden"
+        labels = zone_labels(self.hass, info.get("zone_id") or zone_id_voor(self.hass, info["zone"]))
+        if not labels:
+            return {"herkomst": leeg}, f"{info['zone']}: geen label, overgeslagen"
+        minuten = round((verlaten - binnen).total_seconds() / 60)
+        herkomst = {
+            "zone": info["zone"],
+            "naam": info["zone"],
+            "minuten": minuten,
+            "duur": duur_tekst(minuten),
+            "minuten_geleden": round((nu - verlaten).total_seconds() / 60),
+            "labels": [label["naam"] for label in labels],
+            "beschrijving": "; ".join(
+                f"{label['naam']}: {label['beschrijving']}" if label["beschrijving"] else label["naam"]
+                for label in labels
+            ),
+        }
+        return {"herkomst": herkomst}, f"komt van {info['zone']} ({', '.join(herkomst['labels'])})"
 
     # Planten
 
@@ -398,7 +459,15 @@ LEGE_GEGEVENS: dict[str, Any] = {
         "dag": None,
         "week": {"vorige": None, "verschil_ervoor": None, "verschil_vorig_jaar": None, "eigen_zon": None},
     },
-    "herkomst": {"zone": None, "minuten_geleden": None},
+    "herkomst": {
+        "zone": None,
+        "naam": None,
+        "minuten": None,
+        "duur": None,
+        "minuten_geleden": None,
+        "labels": [],
+        "beschrijving": "",
+    },
     "planten": {"lijst": []},
     "sensoren": {"lijst": []},
     "meldingen": {"aantal": 0, "lijst": []},

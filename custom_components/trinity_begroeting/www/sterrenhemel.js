@@ -1,0 +1,984 @@
+// Trinity Begroeting – het sterrenhemel-paneel.
+// Per moment een sterrenbeeld: zon (begin), nevels (keuzes), planeten (gegevens), sterren (wat Trinity zegt)
+// en een satelliet (einde). Slepen om te verplaatsen, vanaf het bolletje slepen om te verbinden.
+// Gewoon JavaScript, zonder build-stap.
+
+const MOMENTEN = ["ochtend", "middag", "avond", "nacht"];
+const MOMENTNAAM = { ochtend: "Ochtend", middag: "Middag", avond: "Avond", nacht: "Nacht" };
+const DAGEN = ["ma", "di", "wo", "do", "vr", "za", "zo"];
+const SOORTNAAM = {
+  zon: "Zon · begin van het moment",
+  nevel: "Nevel · keuze",
+  planeet: "Planeet · gegevens",
+  ster: "Ster · wat Trinity zegt",
+  satelliet: "Satelliet · einde",
+};
+const PLANEETKLEUR = {
+  weer: ["#CDEBFF", "#4E8FE0", "#0E2A66", "190,220,255"],
+  zon: ["#FFE9B5", "#E8893A", "#6E2C0E", "255,214,160"],
+  verbruik: ["#C4FBE8", "#1FA57C", "#06382A", "170,245,215"],
+  herkomst: ["#E9DCFF", "#8B6BE0", "#2C1A66", "210,190,255"],
+  planten: ["#DCF7B8", "#5BAA2A", "#1E4A0B", "200,240,160"],
+  sensoren: ["#FFE0D6", "#D86A4A", "#5A2010", "255,200,180"],
+  meldingen: ["#FAD3EA", "#C0558F", "#4A1538", "250,200,230"],
+};
+const PLANEETUITLEG = {
+  weer: "De voorspelling van vandaag en of het glad kan zijn.",
+  zon: "Zonnevoorspelling, basisverbruik en de boiler: wanneer kunnen apparaten op de zon.",
+  verbruik: "Het verbruik van gisteren en vorige week, met het deel eigen zonnestroom.",
+  herkomst: "De plek met een label waar iemand vandaan komt, met de beschrijving van het label.",
+  planten: "Planten met een probleem of die vandaag water nodig hebben.",
+  sensoren: "Sensoren die niet reageren of een bijna lege batterij hebben.",
+  meldingen: "Meldingen in Home Assistant en storingen die aan staan.",
+};
+const NEVELHINT = {
+  persoon: "De naam van een persoon, meerdere met komma's. * = iedereen anders.",
+  dag: "Dagen, zoals za,zo. * = de andere dagen.",
+  herkomst: "Een plek (zoals curium), een label (label:werk) of geen. * = de rest.",
+  kans: "Een percentage, zoals 33. * = de andere keer.",
+};
+
+const esc = (t) =>
+  String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const kloon = (o) => JSON.parse(JSON.stringify(o));
+
+// Het sterrenstelsel van Trinity, zoals op de tablet: twee armen en een warme kern.
+function stelsel() {
+  let a = 7;
+  const rnd = () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const g = () => (rnd() + rnd() + rnd() - 1.5) / 1.5;
+  const R = 74;
+  const kl = ["255,238,214", "255,198,146", "244,152,188", "186,164,255", "176,204,255", "112,162,255", "150,222,255", "255,118,196"];
+  let html = "";
+  for (let i = 0; i < 260; i++) {
+    const kern = i < 52;
+    let rr, hh;
+    if (kern) {
+      rr = R * 0.2 * Math.pow(rnd(), 0.8);
+      hh = rnd() * 2 * Math.PI;
+    } else {
+      rr = R * (0.1 + 0.9 * Math.pow(rnd(), 0.9));
+      hh = (i % 2) * Math.PI + rr * (330 / R) * 0.0205 + g() * 0.42 * (1 - (0.45 * rr) / R);
+      rr += g() * 2.2;
+    }
+    const f = rr / R, q = rnd();
+    const b = !kern && q < 0.045 ? 7 : f < 0.12 ? (q < 0.6 ? 0 : 1) : f < 0.3 ? (q < 0.5 ? 1 : 2) : f < 0.55 ? (q < 0.35 ? 2 : q < 0.7 ? 3 : 4) : q < 0.45 ? 4 : q < 0.8 ? 5 : 6;
+    const m = rnd();
+    const s = m < 0.12 ? 2.4 : m < 0.5 ? 1.7 : 1.2;
+    const x = 80 + rr * Math.cos(hh), y = 80 + rr * Math.sin(hh);
+    const al = (0.5 + 0.5 * rnd()).toFixed(2);
+    const gloed = s > 2 ? `;box-shadow:0 0 4px 1px rgba(${kl[b]},.6)` : "";
+    html += `<i style="left:${(x - s / 2).toFixed(1)}px;top:${(y - s / 2).toFixed(1)}px;width:${s}px;height:${s}px;background:rgba(${kl[b]},${al})${gloed}"></i>`;
+  }
+  return html;
+}
+
+const STIJL = `
+:host{display:block;height:100%;--nacht:#050A18;--paneel:#0A1229;--rand:#18264A;--tekst:#E6EEFF;--zacht:#9DB3DA;--ijs:#8FD3FF;--goud:#FFD27A}
+*{box-sizing:border-box}
+.app{height:100%;min-height:100vh;display:flex;flex-direction:column;gap:14px;padding:16px 20px 20px;background:var(--nacht);color:var(--tekst);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.kop{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+.titel{display:flex;align-items:center;gap:12px}
+.titel h1{margin:0;font-size:22px;font-weight:500;letter-spacing:.2px}
+.titel .sub{font-size:12px;color:var(--zacht)}
+.menu{display:none;width:40px;height:40px;border-radius:12px;border:1px solid #2B3F73;background:transparent}
+.narrow .menu{display:block}
+.tabs{display:flex;gap:4px;padding:4px;border-radius:999px;background:#0C1530;border:1px solid #1C2B52}
+.tab{height:34px;padding:0 14px;border-radius:999px;border:0;background:transparent;color:var(--zacht);font-weight:500;position:relative}
+.tab.aan{background:#1E3266;color:#fff}
+.tab .punt{position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--goud)}
+.ruimte{flex:1 1 20px}
+.kop label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--zacht)}
+select,input[type=text],input[type=time],input[type=number],textarea{background:#0F1A38;border:1px solid #22345F;border-radius:10px;padding:8px 10px;min-height:36px}
+textarea{width:100%;resize:vertical;line-height:1.5}
+textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:#050914}
+.knop{height:38px;padding:0 16px;border-radius:999px;border:1px solid #2B3F73;background:transparent;font-weight:500;display:inline-flex;align-items:center;gap:8px}
+.knop.goud{background:var(--goud);color:#2A1A00;border:0;font-weight:600}
+.knop.blauw{background:#1E3266;border-color:#3D5BA8}
+.knop.rood{border-color:#7A2E3A;color:#FFB3BF}
+.rond{width:38px;padding:0;justify-content:center}
+.knop[disabled]{opacity:.45;cursor:default}
+.romp{flex:1;display:flex;flex-wrap:wrap;gap:14px;align-items:stretch;min-height:0}
+.la{flex:0 0 200px;padding:14px;border-radius:16px;background:var(--paneel);border:1px solid var(--rand);display:flex;flex-direction:column;gap:12px;overflow:auto;max-height:calc(100vh - 110px)}
+.la .kopje{font-size:12px;font-weight:600;margin-bottom:6px}
+.la ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.la li{display:flex;align-items:center;gap:10px;padding:5px 8px;border-radius:8px;background:#0F1A38;font-size:13px;cursor:grab;user-select:none}
+.la li:hover{background:#16244A}
+.la .uitleg{font-size:12px;color:var(--zacht);line-height:1.4}
+.ik{width:12px;height:12px;border-radius:50%;flex:0 0 12px}
+.ik.ster{width:5px;height:5px;margin:0 3.5px;background:#fff;box-shadow:0 0 6px 2px rgba(190,225,255,.9);flex:0 0 5px}
+.ik.nevel{width:14px;height:9px;flex:0 0 14px;background:radial-gradient(ellipse,rgba(200,160,255,.95),rgba(124,92,220,.3) 70%)}
+.ik.sat{border-radius:2px;width:12px;height:6px;background:linear-gradient(90deg,#5E9BEA 30%,#CFE3FF 30% 70%,#5E9BEA 70%)}
+.hemel{flex:999 1 440px;min-width:0;position:relative;border-radius:20px;border:1px solid var(--rand);overflow:hidden;background:#070D1F;min-height:560px}
+.lagen{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.laag{position:absolute;left:0;top:0;height:100%;background-repeat:repeat}
+.l1{width:calc(100% + 200px);background-image:radial-gradient(1px 1px at 30px 40px,#fff,transparent),radial-gradient(1px 1px at 120px 150px,#cfe3ff,transparent),radial-gradient(1px 1px at 170px 80px,#fff,transparent);background-size:200px 200px;opacity:.45}
+.l2{width:calc(100% + 320px);background-image:radial-gradient(1.2px 1.2px at 60px 90px,#fff,transparent),radial-gradient(1.2px 1.2px at 250px 260px,#dbe9ff,transparent),radial-gradient(1px 1px at 180px 30px,#fff,transparent);background-size:320px 320px;opacity:.7}
+.l3{width:calc(100% + 480px);background-image:radial-gradient(1.8px 1.8px at 90px 140px,#fff,transparent),radial-gradient(1.6px 1.6px at 380px 330px,#e6f0ff,transparent);background-size:480px 480px;opacity:.9}
+@keyframes d1{to{transform:translate3d(-200px,0,0)}}@keyframes d2{to{transform:translate3d(-320px,0,0)}}@keyframes d3{to{transform:translate3d(-480px,0,0)}}
+.drift .l1{animation:d1 240s linear infinite}.drift .l2{animation:d2 300s linear infinite}.drift .l3{animation:d3 360s linear infinite}
+.drift.vlug .l1{animation-duration:80s}.drift.vlug .l2{animation-duration:100s}.drift.vlug .l3{animation-duration:120s}
+.wolk{position:absolute;border-radius:50%}
+@keyframes adem{0%,100%{opacity:.5;transform:scale(1)}50%{opacity:1;transform:scale(1.08)}}
+.adem .wolk{animation:adem 20s ease-in-out infinite}
+.vallend{display:none;position:absolute;right:60px;top:60px;width:130px;height:2px;border-radius:2px;background:linear-gradient(90deg,#fff,rgba(190,225,255,0));transform-origin:left center;opacity:0}
+@keyframes val{0%{transform:translate3d(0,0,0) rotate(-24deg);opacity:0}1%{opacity:1}6%{transform:translate3d(-300px,135px,0) rotate(-24deg);opacity:0}100%{opacity:0}}
+.valt .vallend{display:block;animation:val 60s linear infinite;animation-delay:8s}
+.tw{position:absolute;width:2px;height:2px;border-radius:50%;background:#fff}
+@keyframes twinkel{0%,100%{opacity:.25}50%{opacity:1}}
+.twinkel .tw{animation:twinkel 3.2s ease-in-out infinite}
+.trinity{position:absolute;right:26px;bottom:6px;width:160px;height:160px;transform:rotate(-18deg) scaleY(.5);pointer-events:none}
+.trinity .waas{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(186,164,255,.18),rgba(112,162,255,.07) 45%,transparent 70%)}
+.trinity .armen{position:absolute;inset:0}
+.trinity .armen i{position:absolute;border-radius:50%}
+.trinity .kern{position:absolute;left:66px;top:66px;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle,#FFFAF0,rgba(255,238,214,.85) 25%,rgba(255,198,146,.35) 55%,transparent 72%);box-shadow:0 0 18px 6px rgba(255,220,180,.32)}
+@keyframes draai{to{transform:rotate(360deg)}}
+.draait .trinity .armen{animation:draai 90s linear infinite}
+.trinitynaam{position:absolute;right:46px;bottom:8px;font-size:11px;letter-spacing:3px;color:#8EA3CC;pointer-events:none}
+@media (max-width:1250px){.app{padding:12px 14px 14px}.kop{gap:10px 12px}.titel .sub,.kop .lbl{display:none}.titel h1{font-size:19px}.tab{padding:0 11px}.la{flex-basis:170px;padding:12px}.knop{padding:0 13px}}
+@media (max-width:820px){.la{flex:1 1 100%;max-height:none;flex-direction:row;flex-wrap:wrap}.la>div{flex:1 1 160px}.zij{max-width:none;max-height:none}}
+@media (prefers-reduced-motion:reduce){.rm .laag,.rm .wolk,.rm .vallend,.rm .tw,.rm .armen,.rm .route{animation:none!important}}
+.scroller{position:absolute;inset:0;overflow:auto;outline:none}
+.omhulsel{position:relative}
+.podium{position:absolute;left:0;top:0;touch-action:none;transform-origin:0 0}
+.sbnaam{position:absolute;left:24px;top:18px;font-size:32px;letter-spacing:10px;color:rgba(214,228,255,.28);pointer-events:none;text-transform:uppercase}
+.sbtijd{position:absolute;left:26px;top:58px;font-size:12px;letter-spacing:1px;color:#7F95C2;pointer-events:none}
+svg.lijnen{position:absolute;left:0;top:0;overflow:visible}
+.lijn{fill:none;stroke:#9CC4F5;stroke-width:1.3;stroke-opacity:.55;pointer-events:none}
+.lijn.gekozen{stroke:#FFFFFF;stroke-opacity:.95;stroke-width:2}
+.raak{fill:none;stroke:transparent;stroke-width:14;cursor:pointer;pointer-events:stroke}
+.als{font-size:11px;fill:#C9B8FF;pointer-events:none}
+.proefaan .lijn{stroke-opacity:.18}
+.route{pointer-events:none;fill:none;stroke:#FFE2A0;stroke-width:2.2;stroke-dasharray:2 9;stroke-linecap:round;stroke-linejoin:round}
+.routegloed{pointer-events:none;fill:none;stroke:#FFD27A;stroke-width:7;stroke-opacity:.16;stroke-linejoin:round;stroke-linecap:round}
+@keyframes loop{to{stroke-dashoffset:-44}}
+.routeloopt .route{animation:loop 1.4s linear infinite}
+.tijdelijk{pointer-events:none;fill:none;stroke:#FFFFFF;stroke-width:1.5;stroke-dasharray:4 4}
+.lichaam{position:absolute;transform:translate(-50%,-50%);cursor:grab;user-select:none;display:flex;align-items:center;justify-content:center}
+.lichaam .naam{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:6px;white-space:nowrap;font-size:12.5px;color:#DCEBFF;pointer-events:none;text-shadow:0 1px 3px #050A18}
+.lichaam.gekozen{outline:2px solid var(--ijs);outline-offset:4px;border-radius:50%}
+.proefaan .lichaam{opacity:.45}
+.proefaan .lichaam.oproute{opacity:1}
+.oproute.ster .bol{box-shadow:0 0 10px 4px rgba(255,226,160,.95),0 0 26px 10px rgba(255,190,90,.35)!important}
+.haak{position:absolute;right:-12px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:#0F1A38;border:1.5px solid var(--ijs);opacity:0;cursor:crosshair}
+.lichaam:hover .haak,.lichaam.gekozen .haak{opacity:1}
+.zon{width:64px;height:64px}
+.zon .bol{width:42px;height:42px;border-radius:50%;background:radial-gradient(circle at 38% 35%,#FFF6D8,#FFC75C 45%,#E07B22 80%);box-shadow:0 0 26px 10px rgba(255,186,84,.45),0 0 70px 26px rgba(255,150,60,.18)}
+.zon.maan .bol{background:radial-gradient(circle at 38% 35%,#F4F7FF,#C9D6F2 50%,#7F95C2 85%);box-shadow:0 0 22px 8px rgba(190,210,255,.35)}
+.zon .naam{color:#FFE2A0;font-weight:500}
+.planeet{width:56px;height:56px}
+.planeet .bol{width:42px;height:42px;border-radius:50%}
+.planeet .ring{position:absolute;left:-6px;top:20px;width:68px;height:16px;border-radius:50%;transform:rotate(-14deg);pointer-events:none}
+.planeet .naam{font-weight:500}
+.ster{width:30px;height:30px}
+.ster .straal{position:absolute;background:linear-gradient(90deg,transparent,#fff,transparent)}
+.ster .straal.h{left:2px;top:14.5px;width:26px;height:1px}
+.ster .straal.v{left:14.5px;top:2px;width:1px;height:26px;background:linear-gradient(180deg,transparent,#fff,transparent)}
+.ster .bol{width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 8px 3px rgba(190,225,255,.9),0 0 22px 8px rgba(120,180,255,.3)}
+.nevel{width:120px;height:72px;border-radius:50%;background:radial-gradient(ellipse at 50% 50%,rgba(214,180,255,.75),rgba(140,100,235,.38) 45%,rgba(90,60,190,.08) 72%,transparent 74%);color:#fff;font-weight:600;font-size:14px}
+.nevel .naam{display:none}
+.satelliet{width:66px;height:46px;border-radius:12px}
+.satelliet .naam{color:#A9C9F5;font-weight:500}
+.zij{flex:1 1 280px;max-width:400px;display:flex;flex-direction:column;gap:14px;overflow:auto;max-height:calc(100vh - 110px)}
+.kaart{padding:16px;border-radius:16px;background:var(--paneel);border:1px solid var(--rand);display:flex;flex-direction:column;gap:12px}
+.kaart.goud{background:#14110A;border-color:#5A4416}
+.kaart h2{margin:0;font-size:20px;font-weight:500}
+.klein{font-size:12px;color:var(--zacht);line-height:1.45}
+.veld{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--zacht)}
+.rij{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wissel{display:flex;padding:3px;border-radius:10px;background:#070D1F;border:1px solid var(--rand)}
+.wissel button{flex:1;height:32px;border-radius:8px;border:0;background:transparent;font-weight:500}
+.wissel button.aan{background:#1E3266}
+.chip{padding:3px 8px;border-radius:999px;background:#13234A;border:1px solid #2B3F73;font:12px ui-monospace,Menlo,Consolas,monospace;color:#A9D4FF}
+.dag{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--tekst)}
+.stap{display:flex;gap:10px;align-items:baseline;font-size:13px;line-height:1.4;color:#EADBB8}
+.stap b{color:#fff;font-weight:500}
+.nr{flex:0 0 18px;height:18px;border-radius:50%;background:#3A2C0C;color:#FFE2A0;font-size:11px;display:flex;align-items:center;justify-content:center}
+pre{margin:0;padding:12px;border-radius:10px;background:#221A08;white-space:pre-wrap;word-break:break-word;font:13px/1.5 inherit;color:#FFF3D6}
+.schakel{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border-radius:12px;border:0;background:#0F1A38;text-align:left}
+.schakel .tekst{flex:1;display:flex;flex-direction:column;gap:2px}
+.schakel .tekst span{font-size:12px;color:var(--zacht)}
+.baan{position:relative;flex:0 0 40px;height:22px;border-radius:999px;background:#26355E}
+.baan i{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#9DB3DA;transition:left .15s}
+.schakel.aan .baan{background:#3D7BE0}
+.schakel.aan .baan i{left:21px;background:#fff}
+.melding{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);padding:10px 16px;border-radius:12px;background:#1E3266;border:1px solid #3D5BA8;font-size:14px;max-width:80vw;z-index:9}
+.melding.fout{background:#3A1520;border-color:#7A2E3A}
+`;
+
+class TrinitySterrenhemel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this.s = { moment: "ochtend", sel: null, lijn: null, modus: "eenvoudig", inst: false, proef: null, persoon: null, verbind: null };
+    this.gewijzigd = new Set();
+    this._smal = false;
+  }
+
+  set hass(hass) {
+    const eerst = !this._hass;
+    this._hass = hass;
+    if (eerst) this._laad();
+  }
+  get hass() {
+    return this._hass;
+  }
+  set narrow(waarde) {
+    this._smal = waarde;
+    this.shadowRoot.querySelector(".app")?.classList.toggle("narrow", !!waarde);
+  }
+  set panel(_) {}
+
+  async _laad() {
+    try {
+      this.data = await this._hass.callWS({ type: "trinity_begroeting/lees" });
+      this.sb = kloon(this.data.sterrenbeelden);
+      this.w = this.data.weergave;
+      this.s.persoon = this.data.personen[0]?.naam || "Gast";
+      this._bouw();
+    } catch (fout) {
+      this.shadowRoot.innerHTML = `<style>${STIJL}</style><div class="app"><p>Trinity Begroeting kon niet laden: ${esc(fout.message || fout)}</p></div>`;
+    }
+  }
+
+  // ------------------------------------------------------------------ opbouw
+
+  _bouw() {
+    const d = this.data.sjablonen;
+    const planeten = Object.entries(d.planeten)
+      .map(([b, n]) => `<li draggable="true" data-nieuw="planeet:${b}"><span class="ik" style="background:radial-gradient(circle at 35% 35%,${PLANEETKLEUR[b][0]},${PLANEETKLEUR[b][1]} 60%,${PLANEETKLEUR[b][2]})"></span>${esc(n)}</li>`)
+      .join("");
+    const sterren = [["groet", "Groet"], ...Object.entries(d.sterren).map(([k, v]) => [k, v.naam]), ["eigen", "Eigen tekst"]]
+      .map(([k, n]) => `<li draggable="true" data-nieuw="ster:${k}"><span class="ik ster"></span>${esc(n)}</li>`)
+      .join("");
+    const nevels = Object.entries(d.nevels)
+      .map(([k, n]) => `<li draggable="true" data-nieuw="nevel:${k}"><span class="ik nevel"></span>${esc(n)}</li>`)
+      .join("");
+    const tw = [[12, 22], [44, 70], [70, 30], [86, 58], [30, 84], [58, 48]]
+      .map(([x, y], i) => `<span class="tw" style="left:${x}%;top:${y}%;animation-delay:${(i * 0.6).toFixed(1)}s"></span>`)
+      .join("");
+    this.shadowRoot.innerHTML = `
+      <style>${STIJL}</style>
+      <div class="app ${this._smal ? "narrow" : ""}">
+        <header class="kop">
+          <button class="menu" data-actie="menu" aria-label="Menu">☰</button>
+          <div class="titel">
+            <svg width="32" height="32" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="none" stroke="#8FD3FF" stroke-width="1" opacity=".5"></circle><path d="M17 5 L19 15 L29 17 L19 19 L17 29 L15 19 L5 17 L15 15 Z" fill="#E6F4FF"></path></svg>
+            <div><h1>Begroetingen</h1><div class="sub">Trinity · sterrenstelsel</div></div>
+          </div>
+          <nav class="tabs" aria-label="Moment"></nav>
+          <div class="ruimte"></div>
+          <label><span class="lbl">Persoon</span> <select data-veld="persoon"></select></label>
+          <button class="knop goud" data-actie="proef">✦ <span class="proeflabel">Proefbegroeting</span></button>
+          <button class="knop" data-actie="bewaar">Opslaan</button>
+          <button class="knop rond" data-actie="inst" aria-label="Instellingen">⚙</button>
+        </header>
+        <div class="romp">
+          <aside class="la" aria-label="Hemellichamen">
+            <div class="uitleg">Sleep naar de hemel, of klik. Verbind door vanaf het bolletje naast een hemellichaam te slepen.</div>
+            <div><div class="kopje" style="color:#7FE0C4">Planeten · gegevens</div><ul>${planeten}</ul></div>
+            <div><div class="kopje" style="color:#DCEBFF">Sterren · Trinity zegt</div><ul>${sterren}</ul></div>
+            <div><div class="kopje" style="color:#C9B8FF">Nevels · keuze</div><ul>${nevels}</ul></div>
+            <div><div class="kopje" style="color:#A9C9F5">Satelliet · einde</div><ul><li draggable="true" data-nieuw="satelliet:"><span class="ik sat"></span>Satelliet</li></ul></div>
+          </aside>
+          <main class="hemel">
+            <div class="lagen">
+              <div class="wolk" style="left:6%;top:18%;width:46%;height:58%;background:radial-gradient(ellipse at center,rgba(124,92,220,.26),transparent 68%)"></div>
+              <div class="wolk" style="left:52%;top:55%;width:42%;height:44%;background:radial-gradient(ellipse at center,rgba(32,150,170,.2),transparent 68%);animation-delay:-7s"></div>
+              <div class="wolk" style="left:50%;top:-6%;width:36%;height:40%;background:radial-gradient(ellipse at center,rgba(232,137,58,.15),transparent 68%);animation-delay:-13s"></div>
+              <div class="laag l1"></div><div class="laag l2"></div><div class="laag l3"></div>
+              ${tw}
+              <div class="vallend"></div>
+              <div class="trinity"><span class="waas"></span><span class="armen">${stelsel()}</span><span class="kern"></span></div>
+              <div class="trinitynaam">TRINITY</div>
+            </div>
+            <div class="scroller" tabindex="0"><div class="omhulsel"><div class="podium"></div></div></div>
+          </main>
+          <section class="zij" aria-label="Details"></section>
+        </div>
+      </div>`;
+    this._koppel();
+    this._weergaveKlassen();
+    this._kop();
+    this._teken();
+    this._zij();
+  }
+
+  _koppel() {
+    const r = this.shadowRoot;
+    r.addEventListener("click", (e) => this._klik(e));
+    r.addEventListener("input", (e) => this._invoer(e));
+    r.addEventListener("change", (e) => this._invoer(e, true));
+    r.addEventListener("dragstart", (e) => {
+      const li = e.target.closest?.("[data-nieuw]");
+      if (li) e.dataTransfer.setData("text/plain", li.dataset.nieuw);
+    });
+    const hemel = r.querySelector(".scroller");
+    hemel.addEventListener("dragover", (e) => e.preventDefault());
+    hemel.addEventListener("drop", (e) => {
+      e.preventDefault();
+      const wat = e.dataTransfer.getData("text/plain");
+      if (wat) this._nieuw(wat, this._punt(e));
+    });
+    const podium = r.querySelector(".podium");
+    podium.addEventListener("pointerdown", (e) => this._omlaag(e));
+    this._waarnemer = new ResizeObserver(() => this._pas());
+    this._waarnemer.observe(hemel);
+    window.addEventListener("pointermove", (this._beweegFn = (e) => this._beweeg(e)));
+    window.addEventListener("pointerup", (this._omhoogFn = (e) => this._omhoog(e)));
+    window.addEventListener("keydown", (this._toetsFn = (e) => this._toets(e)));
+  }
+
+  disconnectedCallback() {
+    this._waarnemer?.disconnect();
+    window.removeEventListener("pointermove", this._beweegFn);
+    window.removeEventListener("pointerup", this._omhoogFn);
+    window.removeEventListener("keydown", this._toetsFn);
+  }
+
+  connectedCallback() {
+    if (this.data && this._beweegFn) {
+      window.addEventListener("pointermove", this._beweegFn);
+      window.addEventListener("pointerup", this._omhoogFn);
+      window.addEventListener("keydown", this._toetsFn);
+      this._waarnemer?.observe(this.shadowRoot.querySelector(".scroller"));
+    }
+  }
+
+  get _huidig() {
+    return this.sb[this.s.moment];
+  }
+
+  _punt(e) {
+    const rect = this.shadowRoot.querySelector(".podium").getBoundingClientRect();
+    const z = this._zoom || 1;
+    return { x: Math.round((e.clientX - rect.left) / z), y: Math.round((e.clientY - rect.top) / z) };
+  }
+
+  // Past het sterrenbeeld niet, dan zoomt de hemel uit (tot 60 %); daaronder kun je schuiven.
+  _pas() {
+    const scroller = this.shadowRoot.querySelector(".scroller");
+    const podium = this.shadowRoot.querySelector(".podium");
+    if (!scroller || !podium || !this._maat) return;
+    const [W, H] = this._maat;
+    const z = Math.max(0.6, Math.min(1, (scroller.clientWidth - 4) / W, (scroller.clientHeight - 4) / H));
+    this._zoom = z;
+    podium.style.transform = z < 1 ? `scale(${z})` : "";
+    const omhulsel = this.shadowRoot.querySelector(".omhulsel");
+    omhulsel.style.width = Math.ceil(W * z) + "px";
+    omhulsel.style.height = Math.ceil(H * z) + "px";
+  }
+
+  _weergaveKlassen() {
+    const h = this.shadowRoot.querySelector(".hemel");
+    const w = this.w;
+    h.classList.toggle("drift", !!w.drift);
+    h.classList.toggle("vlug", w.snelheid === "levendig");
+    h.classList.toggle("adem", !!w.adem);
+    h.classList.toggle("valt", !!w.vallend);
+    h.classList.toggle("twinkel", !!w.twinkel);
+    h.classList.toggle("draait", !!w.draai);
+    h.classList.toggle("routeloopt", !!w.route);
+    h.classList.toggle("rm", !!w.rm);
+  }
+
+  // ------------------------------------------------------------------ kop
+
+  _kop() {
+    const r = this.shadowRoot;
+    r.querySelector(".tabs").innerHTML = MOMENTEN.map(
+      (m) => `<button class="tab ${m === this.s.moment ? "aan" : ""}" data-moment="${m}">${MOMENTNAAM[m]}${this.gewijzigd.has(m) ? '<span class="punt"></span>' : ""}</button>`
+    ).join("");
+    const namen = [...this.data.personen.map((p) => p.naam), "Gast"];
+    if (this.s.moment === "nacht" && this.data.personen.filter((p) => !p.kind).length > 1) {
+      namen.push(this.data.personen.filter((p) => !p.kind).map((p) => p.naam).join(" en "));
+    }
+    if (!namen.includes(this.s.persoon)) this.s.persoon = namen[0];
+    r.querySelector('[data-veld="persoon"]').innerHTML = namen
+      .map((n) => `<option ${n === this.s.persoon ? "selected" : ""}>${esc(n)}</option>`)
+      .join("");
+    r.querySelector(".proeflabel").textContent = this.s.proef ? "Stop proef" : "Proefbegroeting";
+    const bewaar = r.querySelector('[data-actie="bewaar"]');
+    bewaar.classList.toggle("blauw", this.gewijzigd.size > 0);
+    bewaar.textContent = this.gewijzigd.size ? "Opslaan •" : "Opslaan";
+    r.querySelector('[data-actie="inst"]').classList.toggle("blauw", this.s.inst);
+  }
+
+  // ------------------------------------------------------------------ hemel
+
+  _teken() {
+    const sb = this._huidig;
+    const L = sb.lichamen;
+    let W = 700, H = 480;
+    for (const l of Object.values(L)) {
+      W = Math.max(W, (l.x || 0) + 110);
+      H = Math.max(H, (l.y || 0) + 120);
+    }
+    const podium = this.shadowRoot.querySelector(".podium");
+    podium.style.width = W + "px";
+    podium.style.height = H + "px";
+    this._maat = [W, H];
+    this._pas();
+    const mo = this.data.momenten[this.s.moment] || {};
+    const route = new Set(this.s.proef?.route?.map((r) => r.id) || []);
+    let html = `<div class="sbnaam">${MOMENTNAAM[this.s.moment]}</div>
+      <div class="sbtijd">${esc((mo.van || "").slice(0, 5))} – ${esc((mo.tot || "").slice(0, 5))} · ${esc((mo.dagen || DAGEN).join(" "))}</div>
+      <svg class="lijnen" width="${W}" height="${H}"></svg>`;
+    for (const [id, l] of Object.entries(L)) html += this._lichaam(id, l, route.has(id));
+    podium.innerHTML = html;
+    podium.classList.toggle("proefaan", !!this.s.proef);
+    this._lijnen();
+  }
+
+  _lichaam(id, l, opRoute) {
+    const kl = `lichaam ${l.soort} ${this.s.sel === id ? "gekozen" : ""} ${opRoute ? "oproute" : ""}`;
+    const pos = `left:${l.x || 0}px;top:${l.y || 0}px`;
+    const naam = `<span class="naam">${esc(l.naam || "")}</span>`;
+    const haak = `<span class="haak" data-haak="${esc(id)}" title="Sleep naar een ander hemellichaam om te verbinden"></span>`;
+    if (l.soort === "zon") return `<div class="${kl} ${l.maan ? "maan" : ""}" data-id="${esc(id)}" style="${pos}"><span class="bol"></span>${naam}${haak}</div>`;
+    if (l.soort === "planeet") {
+      const k = PLANEETKLEUR[l.bron] || PLANEETKLEUR.weer;
+      return `<div class="${kl}" data-id="${esc(id)}" style="${pos}"><span class="bol" style="background:radial-gradient(circle at 35% 30%,${k[0]},${k[1]} 52%,${k[2]} 92%);box-shadow:0 0 18px 4px rgba(${k[3]},.35)"></span><span class="ring" style="border:1.5px solid rgba(${k[3]},.55)"></span>${naam}${haak}</div>`;
+    }
+    if (l.soort === "ster") return `<div class="${kl}" data-id="${esc(id)}" style="${pos}"><span class="straal h"></span><span class="straal v"></span><span class="bol"></span>${naam}${haak}</div>`;
+    if (l.soort === "nevel") return `<div class="${kl}" data-id="${esc(id)}" style="${pos}">${esc(l.naam || "Keuze")}${haak}</div>`;
+    return `<div class="${kl}" data-id="${esc(id)}" style="${pos}"><svg width="60" height="40" viewBox="0 0 60 40" aria-hidden="true"><rect x="2" y="15" width="18" height="10" rx="1" fill="#2F6FD0" stroke="#9CC4F5"></rect><rect x="40" y="15" width="18" height="10" rx="1" fill="#2F6FD0" stroke="#9CC4F5"></rect><line x1="20" y1="20" x2="24" y2="20" stroke="#CFE3FF" stroke-width="1.2"></line><line x1="36" y1="20" x2="40" y2="20" stroke="#CFE3FF" stroke-width="1.2"></line><rect x="24" y="13" width="12" height="14" rx="2" fill="#DCEBFF"></rect><path d="M26 13 Q30 4 34 13" fill="none" stroke="#DCEBFF" stroke-width="1.2"></path><circle cx="30" cy="6" r="1.6" fill="#FFD27A"></circle></svg>${naam}</div>`;
+  }
+
+  _lijnen(tijdelijk) {
+    const sb = this._huidig;
+    const L = sb.lichamen;
+    let html = "";
+    sb.lijnen.forEach((lijn, i) => {
+      const a = L[lijn.van], b = L[lijn.naar];
+      if (!a || !b) return;
+      const d = `M${a.x} ${a.y} L${b.x} ${b.y}`;
+      html += `<path class="lijn ${this.s.lijn === i ? "gekozen" : ""}" d="${d}"></path><path class="raak" data-lijn="${i}" d="${d}"></path>`;
+      if (a.soort === "nevel" && lijn.als != null) {
+        const mx = a.x + (b.x - a.x) * 0.45, my = a.y + (b.y - a.y) * 0.45 - 6;
+        html += `<text class="als" x="${mx}" y="${my}" text-anchor="middle">${esc(lijn.als)}</text>`;
+      }
+    });
+    if (this.s.proef?.route) {
+      const pts = this.s.proef.route.map((r) => L[r.id]).filter(Boolean).map((l) => `${l.x} ${l.y}`);
+      if (pts.length > 1) {
+        const d = "M" + pts.join(" L");
+        html += `<path class="routegloed" d="${d}"></path><path class="route" d="${d}"></path>`;
+      }
+    }
+    if (tijdelijk) html += `<path class="tijdelijk" d="M${tijdelijk.x1} ${tijdelijk.y1} L${tijdelijk.x2} ${tijdelijk.y2}"></path>`;
+    this.shadowRoot.querySelector("svg.lijnen").innerHTML = html;
+  }
+
+  // ------------------------------------------------------------------ slepen en verbinden
+
+  _omlaag(e) {
+    this.shadowRoot.querySelector(".scroller").focus({ preventScroll: true });
+    const haak = e.target.closest(".haak");
+    const lichaam = e.target.closest(".lichaam");
+    if (haak) {
+      e.preventDefault();
+      this.s.verbind = { van: haak.dataset.haak };
+      return;
+    }
+    if (lichaam) {
+      e.preventDefault();
+      const l = this._huidig.lichamen[lichaam.dataset.id];
+      const p = this._punt(e);
+      this._sleep = { id: lichaam.dataset.id, dx: p.x - l.x, dy: p.y - l.y, start: p, bewogen: false, el: lichaam };
+    }
+  }
+
+  _beweeg(e) {
+    if (this.s.verbind) {
+      const a = this._huidig.lichamen[this.s.verbind.van];
+      const p = this._punt(e);
+      this._lijnen({ x1: a.x, y1: a.y, x2: p.x, y2: p.y });
+      return;
+    }
+    if (!this._sleep) return;
+    const p = this._punt(e);
+    if (!this._sleep.bewogen && Math.hypot(p.x - this._sleep.start.x, p.y - this._sleep.start.y) < 4) return;
+    this._sleep.bewogen = true;
+    const l = this._huidig.lichamen[this._sleep.id];
+    l.x = Math.max(20, Math.round(p.x - this._sleep.dx));
+    l.y = Math.max(20, Math.round(p.y - this._sleep.dy));
+    this._sleep.el.style.left = l.x + "px";
+    this._sleep.el.style.top = l.y + "px";
+    this._lijnen();
+  }
+
+  _omhoog(e) {
+    if (this.s.verbind) {
+      const van = this.s.verbind.van;
+      this.s.verbind = null;
+      const onder = this.shadowRoot.elementFromPoint(e.clientX, e.clientY)?.closest?.(".lichaam");
+      if (onder && onder.dataset.id !== van) this._verbind(van, onder.dataset.id);
+      else this._lijnen();
+      return;
+    }
+    if (!this._sleep) return;
+    const { id, bewogen } = this._sleep;
+    this._sleep = null;
+    if (bewogen) {
+      this._wijzig(true);
+      this._teken();
+    } else {
+      this.s.sel = id;
+      this.s.lijn = null;
+      this.s.inst = false;
+      this._kop();
+      this._teken();
+      this._zij();
+    }
+  }
+
+  _verbind(van, naar) {
+    const sb = this._huidig;
+    const doel = sb.lichamen[naar];
+    if (doel.soort === "zon") return this._melding("Een lijn kan niet naar de zon: daar begint het moment.", true);
+    if (sb.lichamen[van].soort === "satelliet") return this._melding("De satelliet is het einde: daar komt geen lijn uit.", true);
+    if (sb.lijnen.some((l) => l.van === van && l.naar === naar)) return this._lijnen();
+    const lijn = { van, naar };
+    if (sb.lichamen[van].soort === "nevel") lijn.als = "*";
+    sb.lijnen.push(lijn);
+    this.s.lijn = sb.lijnen.length - 1;
+    this.s.sel = null;
+    this._wijzig();
+    this._teken();
+    this._zij();
+  }
+
+  _nieuw(wat, punt) {
+    const [soort, sleutel] = wat.split(":");
+    const sb = this._huidig;
+    const scroller = this.shadowRoot.querySelector(".scroller");
+    const p = punt || { x: scroller.scrollLeft + Math.min(scroller.clientWidth / 2, 420), y: scroller.scrollTop + scroller.clientHeight / 2 };
+    const d = this.data.sjablonen;
+    let l;
+    if (soort === "planeet") l = { soort, naam: d.planeten[sleutel], bron: sleutel };
+    else if (soort === "nevel") l = { soort, naam: d.nevels[sleutel], keuze: sleutel };
+    else if (soort === "satelliet") l = { soort, naam: "Speaker van het moment" };
+    else if (sleutel === "groet") l = { soort, naam: "Groet", tekst: d.groet[this.s.moment] || "", reserve: "" };
+    else if (sleutel === "eigen") l = { soort, naam: "Eigen tekst", tekst: "", reserve: "" };
+    else l = { soort, ...kloon(d.sterren[sleutel]) };
+    let id;
+    do id = `${soort}_${Math.random().toString(36).slice(2, 7)}`;
+    while (sb.lichamen[id]);
+    sb.lichamen[id] = { ...l, x: Math.round(p.x), y: Math.round(p.y) };
+    this.s.sel = id;
+    this.s.lijn = null;
+    this.s.inst = false;
+    this._wijzig();
+    this._teken();
+    this._zij();
+  }
+
+  _verwijder() {
+    const sb = this._huidig;
+    if (this.s.lijn != null) {
+      sb.lijnen.splice(this.s.lijn, 1);
+      this.s.lijn = null;
+    } else if (this.s.sel) {
+      if (sb.lichamen[this.s.sel]?.soort === "zon") return this._melding("De zon blijft: daar begint het moment.", true);
+      delete sb.lichamen[this.s.sel];
+      sb.lijnen = sb.lijnen.filter((l) => l.van !== this.s.sel && l.naar !== this.s.sel);
+      this.s.sel = null;
+    } else return;
+    this._wijzig();
+    this._teken();
+    this._zij();
+  }
+
+  _wijzig(verplaatst = false) {
+    this.gewijzigd.add(this.s.moment);
+    // Een verplaatsing laat de proefroute staan; een andere wijziging maakt hem oud.
+    if (!verplaatst && this.s.proef) {
+      this.s.proef = null;
+      this._oudeProef = true;
+    }
+    this._kop();
+  }
+
+  // ------------------------------------------------------------------ zijpaneel
+
+  _zij() {
+    const zij = this.shadowRoot.querySelector(".zij");
+    let html = "";
+    if (this.s.inst) html += this._instellingen();
+    else {
+      if (this.s.proef) html += this._proefkaart();
+      html += this._editor();
+    }
+    zij.innerHTML = html;
+  }
+
+  _schakel(sleutel, label, uitleg) {
+    return `<button class="schakel ${this.w[sleutel] ? "aan" : ""}" data-weergave="${sleutel}" aria-pressed="${!!this.w[sleutel]}"><span class="tekst">${label}<span>${uitleg}</span></span><span class="baan"><i></i></span></button>`;
+  }
+
+  _instellingen() {
+    return `<div class="kaart">
+      <div class="rij" style="justify-content:space-between"><div><div class="klein">Instellingen</div><h2>Weergave</h2></div><button class="knop" data-actie="inst">Klaar</button></div>
+      <div class="klein">Wat je hier verandert, zie je meteen in de hemel.</div>
+      <div class="klein" style="color:#A9D4FF;font-weight:600">Hemel</div>
+      ${this._schakel("drift", "Bewegende sterren", "Drie lagen sterren schuiven langzaam.")}
+      ${this._schakel("adem", "Ademende nevels", "De nevelwolken worden langzaam helderder en zachter.")}
+      ${this._schakel("vallend", "Vallende sterren", "Ongeveer eens per minuut schiet er een ster langs.")}
+      ${this._schakel("twinkel", "Twinkelende sterren", "Losse sterren twinkelen zachtjes.")}
+      ${this._schakel("draai", "Draaiende Trinity", "Het sterrenstelsel van Trinity draait in de verte.")}
+      <div class="klein" style="color:#FFD27A;font-weight:600">Proef</div>
+      ${this._schakel("route", "Lopende proefroute", "De stippellijn loopt mee tijdens een proefbegroeting.")}
+      <div class="klein" style="color:#7FE0C4;font-weight:600">Zuinig</div>
+      ${this._schakel("rm", 'Volg "minder beweging"', "Staat dat aan op het apparaat, dan staat de hemel stil.")}
+      <div class="veld">Snelheid van de hemel<div class="wissel"><button class="${this.w.snelheid !== "levendig" ? "aan" : ""}" data-snelheid="rustig">Rustig</button><button class="${this.w.snelheid === "levendig" ? "aan" : ""}" data-snelheid="levendig">Levendig</button></div></div>
+      <div class="rij"><button class="knop" data-alles="1">Alles aan</button><button class="knop" data-alles="0">Alles stil</button></div>
+      <div class="klein">De hemel beweegt alleen als dit paneel open is; het werk doet de grafische kaart.</div>
+    </div>
+    <div class="kaart">
+      <h2>${MOMENTNAAM[this.s.moment]} herstellen</h2>
+      <div class="klein">Terug naar het basisvoorbeeld, gemaakt uit de personen en hun onderwerpen. Je eigen wijzigingen aan dit moment zijn dan weg.</div>
+      <div class="rij">${this.s.bevestigHerstel ? `<button class="knop rood" data-actie="herstel-ja">Ja, herstellen</button><button class="knop" data-actie="herstel-nee">Toch niet</button>` : `<button class="knop rood" data-actie="herstel">Herstellen…</button>`}</div>
+    </div>`;
+  }
+
+  _proefkaart() {
+    const p = this.s.proef;
+    const stappen = (p.route || [])
+      .map((r, i) => `<div class="stap"><span class="nr">${i + 1}</span><span><b>${esc(r.naam)}</b> · ${esc(r.bijdrage || "")}</span></div>`)
+      .join("");
+    return `<div class="kaart goud">
+      <div class="rij" style="justify-content:space-between"><b style="color:#FFE2A0">Proefroute · ${esc(p.persoon)}</b><span class="klein">${esc(p.speaker)}${p.luisteren ? " · luistert" : ""}</span></div>
+      ${stappen}
+      <div class="klein" style="color:#C9A867">Opdracht voor Trinity</div><pre>${esc(p.opdracht)}</pre>
+      <div class="klein" style="color:#C9A867">Reservetekst</div><pre>${esc(p.reserve)}</pre>
+      <div class="rij"><button class="knop goud" data-actie="spreek">Laat horen</button><button class="knop" data-actie="proef">Sluit proef</button></div>
+      ${p.uitkomst && p.uitkomst !== "niet uitgesproken (proef)" ? `<div class="klein">${esc(p.uitkomst)}</div>` : ""}
+    </div>`;
+  }
+
+  _editor() {
+    const sb = this._huidig;
+    if (this.s.lijn != null && sb.lijnen[this.s.lijn]) {
+      const lijn = sb.lijnen[this.s.lijn];
+      const a = sb.lichamen[lijn.van], b = sb.lichamen[lijn.naar];
+      const nevel = a?.soort === "nevel";
+      return `<div class="kaart"><div class="klein">Lijn</div><h2>${esc(a?.naam)} → ${esc(b?.naam)}</h2>
+        ${nevel ? `<label class="veld">Als<input type="text" data-lijnals="${this.s.lijn}" value="${esc(lijn.als ?? "*")}"></label><div class="klein">${NEVELHINT[a.keuze] || ""}</div>` : `<div class="klein">De route loopt van ${esc(a?.naam)} naar ${esc(b?.naam)}.</div>`}
+        <div class="rij"><button class="knop rood" data-actie="verwijder">Lijn weghalen</button></div></div>`;
+    }
+    const id = this.s.sel;
+    const l = id && sb.lichamen[id];
+    if (!l) {
+      return `<div class="kaart"><h2>${MOMENTNAAM[this.s.moment]}</h2>
+        <div class="klein">Klik op een hemellichaam om het aan te passen. Sleep om te verplaatsen. Trek vanaf het bolletje naast een hemellichaam een lijn naar een ander.</div>
+        <div class="klein">De route begint bij de zon. Bij een nevel kiest hij de eerste lijn die past. Sterren die meedoen, maken samen de opdracht voor Trinity. De satelliet is het einde.</div>
+        <div class="klein">${this.data.aangepast[this.s.moment] ? "Dit sterrenbeeld is met de hand aangepast." : "Dit is het basisvoorbeeld; het volgt de personen in de instellingen tot je het aanpast."}</div></div>`;
+    }
+    let velden = `<label class="veld">Naam<input type="text" data-l="naam" value="${esc(l.naam || "")}"></label>`;
+    if (l.soort === "zon") {
+      const mo = this.data.momenten[this.s.moment] || {};
+      velden += `<div class="klein">Het moment loopt van ${esc((mo.van || "").slice(0, 5))} tot ${esc((mo.tot || "").slice(0, 5))}. Tijden, dagen en speaker stel je in via Settings › Devices & services › Trinity Begroeting › Configure.</div>`;
+    } else if (l.soort === "planeet") {
+      velden += `<label class="veld">Gegevens<select data-l="bron">${Object.entries(this.data.sjablonen.planeten).map(([b, n]) => `<option value="${b}" ${b === l.bron ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label><div class="klein">${PLANEETUITLEG[l.bron] || ""} Sterren na deze planeet kunnen de gegevens gebruiken.</div>`;
+    } else if (l.soort === "nevel") {
+      velden += `<label class="veld">Keuze<select data-l="keuze">${Object.entries(this.data.sjablonen.nevels).map(([k, n]) => `<option value="${k}" ${k === l.keuze ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`;
+      const uit = sb.lijnen.map((lijn, i) => [lijn, i]).filter(([lijn]) => lijn.van === id);
+      velden += uit.length
+        ? uit.map(([lijn, i]) => `<label class="veld">Naar ${esc(sb.lichamen[lijn.naar]?.naam)}<input type="text" data-lijnals="${i}" value="${esc(lijn.als ?? "*")}"></label>`).join("")
+        : `<div class="klein">Er komen nog geen lijnen uit deze nevel.</div>`;
+      velden += `<div class="klein">${NEVELHINT[l.keuze] || ""}</div>`;
+    } else if (l.soort === "ster") {
+      const code = this.s.modus === "code";
+      const heeftCode = /\{%/.test(l.tekst || "");
+      const r = l.regels || {};
+      const dagen = new Set(r.dagen || []);
+      velden += `<div class="wissel"><button class="${!code ? "aan" : ""}" data-modus="eenvoudig">Eenvoudig</button><button class="${code ? "aan" : ""}" data-modus="code">Code</button></div>
+        <label class="veld">Wat Trinity zegt<textarea rows="${code ? 9 : 5}" class="${code ? "mono" : ""}" data-l="tekst">${esc(l.tekst || "")}</textarea></label>
+        ${!code ? `${heeftCode ? '<div class="klein">Deze ster gebruikt als-dan; dat zie je beter bij Code.</div>' : ""}<div class="rij">${this.data.sjablonen.velden.map((v) => `<button class="chip" data-chip="${esc(v)}">${esc(v)}</button>`).join("")}</div>` : ""}
+        <label class="veld">Reservetekst (als Trinity niet antwoordt)<textarea rows="2" class="${code ? "mono" : ""}" data-l="reserve">${esc(l.reserve || "")}</textarea></label>
+        <div class="veld">Dagen (leeg = elke dag)<div class="rij">${DAGEN.map((d) => `<label class="dag"><input type="checkbox" data-dag="${d}" ${dagen.has(d) ? "checked" : ""}>${d}</label>`).join("")}</div></div>
+        <div class="rij"><label class="veld">Vanaf<input type="time" data-regel="van" value="${esc(r.van || "")}"></label><label class="veld">Tot<input type="time" data-regel="tot" value="${esc(r.tot || "")}"></label><label class="veld">Kans %<input type="number" min="0" max="100" style="width:80px" data-regel="kans" value="${r.kans ?? ""}"></label></div>
+        <label class="dag"><input type="checkbox" data-l="vraag" ${l.vraag ? "checked" : ""}> Stelt een vraag (dan luistert de tablet even)</label>
+        <label class="dag"><input type="checkbox" data-l="geen_luisteren" ${l.geen_luisteren ? "checked" : ""}> Nooit luisteren na deze ster</label>
+        <label class="veld">Opties, één per regel (Trinity krijgt er één als {{ keuze }})<textarea rows="3" data-l="opties">${esc((l.opties || []).join("\n"))}</textarea></label>`;
+    } else if (l.soort === "satelliet") {
+      const mo = this.data.momenten[this.s.moment] || {};
+      velden += `<div class="klein">Trinity praat via ${esc(mo.speaker || "de wandtablet")}. Dat stel je per moment in via Configure.</div>`;
+    }
+    return `<div class="kaart"><div class="klein">${SOORTNAAM[l.soort] || l.soort}</div><h2>${esc(l.naam || "")}</h2>${velden}
+      ${l.soort !== "zon" ? '<div class="rij"><button class="knop rood" data-actie="verwijder">Weghalen</button></div>' : ""}</div>`;
+  }
+
+  // ------------------------------------------------------------------ invoer
+
+  _invoer(e, klaar) {
+    const t = e.target;
+    if (t.dataset.veld === "persoon") {
+      this.s.persoon = t.value;
+      return;
+    }
+    const sb = this._huidig;
+    const l = this.s.sel && sb.lichamen[this.s.sel];
+    if (t.dataset.lijnals != null) {
+      sb.lijnen[+t.dataset.lijnals].als = t.value.trim() || "*";
+      this._wijzig();
+      this._naOudeProef();
+      this._lijnen();
+      return;
+    }
+    if (!l) return;
+    if (t.dataset.l) {
+      const veld = t.dataset.l;
+      if (t.type === "checkbox") l[veld] = t.checked;
+      else if (veld === "opties") l.opties = t.value.split("\n").map((x) => x.trim()).filter(Boolean);
+      else l[veld] = t.value;
+      if (veld === "bron") l.naam = l.naam || this.data.sjablonen.planeten[t.value];
+      this._wijzig();
+      this._naOudeProef();
+      if (veld === "naam") {
+        this.shadowRoot.querySelector(`.lichaam[data-id="${CSS.escape(this.s.sel)}"] .naam`)?.replaceChildren(t.value);
+        if (klaar) {
+          this._teken();
+          this._zij();
+        }
+      }
+      if ((veld === "bron" || veld === "keuze") && klaar) {
+        this._teken();
+        this._zij();
+      }
+      return;
+    }
+    if (t.dataset.dag) {
+      const dagen = new Set(l.regels?.dagen || []);
+      t.checked ? dagen.add(t.dataset.dag) : dagen.delete(t.dataset.dag);
+      l.regels = { ...(l.regels || {}), dagen: DAGEN.filter((d) => dagen.has(d)) };
+      this._wijzig();
+      this._naOudeProef();
+      return;
+    }
+    if (t.dataset.regel) {
+      const regels = { ...(l.regels || {}) };
+      const w = t.value;
+      if (w === "") delete regels[t.dataset.regel];
+      else regels[t.dataset.regel] = t.dataset.regel === "kans" ? Math.max(0, Math.min(100, +w)) : w;
+      l.regels = regels;
+      this._wijzig();
+      this._naOudeProef();
+    }
+  }
+
+  async _klik(e) {
+    const t = e.target.closest("button, [data-moment], [data-nieuw], .raak");
+    if (!t) {
+      // Klik op de lege hemel: niets meer gekozen.
+      if (e.target.closest?.(".podium") && !e.target.closest(".lichaam") && (this.s.sel || this.s.lijn != null)) {
+        this.s.sel = null;
+        this.s.lijn = null;
+        this._teken();
+        this._zij();
+      }
+      return;
+    }
+    if (t.classList.contains("raak")) {
+      this.s.lijn = +t.dataset.lijn;
+      this.s.sel = null;
+      this.s.inst = false;
+      this._lijnen();
+      this._teken();
+      this._zij();
+      return;
+    }
+    if (t.dataset.nieuw) return this._nieuw(t.dataset.nieuw);
+    if (t.dataset.moment) {
+      this.s.moment = t.dataset.moment;
+      this.s.sel = null;
+      this.s.lijn = null;
+      this.s.proef = null;
+      this._kop();
+      this._teken();
+      this._zij();
+      return;
+    }
+    if (t.dataset.modus) {
+      this.s.modus = t.dataset.modus;
+      return this._zij();
+    }
+    if (t.dataset.chip) return this._chip(t.dataset.chip);
+    if (t.dataset.weergave) {
+      this.w[t.dataset.weergave] = !this.w[t.dataset.weergave];
+      return this._weergaveBewaar();
+    }
+    if (t.dataset.snelheid) {
+      this.w.snelheid = t.dataset.snelheid;
+      return this._weergaveBewaar();
+    }
+    if (t.dataset.alles) {
+      for (const k of ["drift", "adem", "vallend", "twinkel", "draai", "route"]) this.w[k] = t.dataset.alles === "1";
+      return this._weergaveBewaar();
+    }
+    switch (t.dataset.actie) {
+      case "menu":
+        this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }));
+        break;
+      case "inst":
+        this.s.inst = !this.s.inst;
+        this.s.bevestigHerstel = false;
+        this._kop();
+        this._zij();
+        break;
+      case "proef":
+        if (this.s.proef) {
+          this.s.proef = null;
+          this._kop();
+          this._teken();
+          this._zij();
+        } else await this._proef(false);
+        break;
+      case "spreek":
+        await this._proef(true);
+        break;
+      case "bewaar":
+        await this._bewaar();
+        break;
+      case "verwijder":
+        this._verwijder();
+        break;
+      case "herstel":
+        this.s.bevestigHerstel = true;
+        this._zij();
+        break;
+      case "herstel-nee":
+        this.s.bevestigHerstel = false;
+        this._zij();
+        break;
+      case "herstel-ja":
+        await this._herstel();
+        break;
+    }
+  }
+
+  // Tijdens typen de proefkaart weghalen zonder het invoerveld te vervangen.
+  _naOudeProef() {
+    if (!this._oudeProef) return;
+    this._oudeProef = false;
+    this.shadowRoot.querySelector(".kaart.goud")?.remove();
+    this.shadowRoot.querySelector(".podium").classList.remove("proefaan");
+    this.shadowRoot.querySelectorAll(".oproute").forEach((el) => el.classList.remove("oproute"));
+    this._lijnen();
+  }
+
+  _chip(veld) {
+    const ta = this.shadowRoot.querySelector('textarea[data-l="tekst"]');
+    if (!ta) return;
+    const stuk = `{{ ${veld} }}`;
+    const [a, b] = [ta.selectionStart ?? ta.value.length, ta.selectionEnd ?? ta.value.length];
+    ta.value = ta.value.slice(0, a) + stuk + ta.value.slice(b);
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = a + stuk.length;
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  _toets(e) {
+    const pad = e.composedPath?.() || [];
+    if (pad.some((el) => el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT")) return;
+    if (!pad.includes(this)) return;
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      this._verwijder();
+    } else if (e.key === "Escape") {
+      this.s.sel = null;
+      this.s.lijn = null;
+      this._teken();
+      this._zij();
+    }
+  }
+
+  // ------------------------------------------------------------------ met Home Assistant praten
+
+  async _proef(spreken) {
+    try {
+      const uit = await this._hass.callWS({
+        type: "trinity_begroeting/proef",
+        moment: this.s.moment,
+        persoon: this.s.persoon,
+        spreken,
+        sterrenbeeld: this._huidig,
+      });
+      if (uit.fouten) return this._melding(uit.fouten.join(" "), true);
+      this.s.proef = uit;
+      this.s.inst = false;
+      this._kop();
+      this._teken();
+      this._zij();
+      if (spreken) this._melding(uit.uitkomst || "Uitgesproken");
+    } catch (fout) {
+      this._melding(`Proef lukte niet: ${fout.message || fout}`, true);
+    }
+  }
+
+  async _bewaar() {
+    if (!this.gewijzigd.size) return this._melding("Er is niets veranderd.");
+    const nieuw = {};
+    for (const m of this.gewijzigd) nieuw[m] = this.sb[m];
+    try {
+      const uit = await this._hass.callWS({ type: "trinity_begroeting/bewaar", sterrenbeelden: nieuw });
+      if (!uit.bewaard) return this._melding(uit.fouten.join(" "), true);
+      for (const m of this.gewijzigd) this.data.aangepast[m] = true;
+      this.gewijzigd.clear();
+      this._kop();
+      this._zij();
+      this._melding("Opgeslagen");
+    } catch (fout) {
+      this._melding(`Opslaan lukte niet: ${fout.message || fout}`, true);
+    }
+  }
+
+  async _herstel() {
+    try {
+      const uit = await this._hass.callWS({ type: "trinity_begroeting/herstel", moment: this.s.moment });
+      this.sb[this.s.moment] = uit.sterrenbeeld;
+      this.data.aangepast[this.s.moment] = false;
+      this.gewijzigd.delete(this.s.moment);
+      this.s.sel = null;
+      this.s.lijn = null;
+      this.s.bevestigHerstel = false;
+      this.s.proef = null;
+      this._kop();
+      this._teken();
+      this._zij();
+      this._melding(`${MOMENTNAAM[this.s.moment]} is hersteld`);
+    } catch (fout) {
+      this._melding(`Herstellen lukte niet: ${fout.message || fout}`, true);
+    }
+  }
+
+  async _weergaveBewaar() {
+    this._weergaveKlassen();
+    this._zij();
+    try {
+      this.w = await this._hass.callWS({ type: "trinity_begroeting/weergave", weergave: this.w });
+    } catch (fout) {
+      this._melding(`Weergave bewaren lukte niet: ${fout.message || fout}`, true);
+    }
+  }
+
+  _melding(tekst, fout = false) {
+    this.shadowRoot.querySelector(".melding")?.remove();
+    const el = document.createElement("div");
+    el.className = `melding ${fout ? "fout" : ""}`;
+    el.textContent = tekst;
+    this.shadowRoot.querySelector(".app").appendChild(el);
+    clearTimeout(this._meldingTimer);
+    this._meldingTimer = setTimeout(() => el.remove(), fout ? 7000 : 2500);
+  }
+}
+
+if (!customElements.get("trinity-sterrenhemel")) customElements.define("trinity-sterrenhemel", TrinitySterrenhemel);

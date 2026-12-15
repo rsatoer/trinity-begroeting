@@ -74,6 +74,9 @@ def test_nevel_met_dag_en_herkomst():
     }
     assert route(sb, Keuzes(persoon="x", dag=0, herkomst="massagepraktijk")) == ["z", "n", "a", "s"]
     assert route(sb, Keuzes(persoon="x", dag=0, herkomst=None)) == ["z", "n", "b", "s"]
+    sb["lijnen"][1]["als"] = "label:werk"
+    assert route(sb, Keuzes(persoon="x", dag=0, herkomst="curium", labels=["werk"])) == ["z", "n", "a", "s"]
+    assert route(sb, Keuzes(persoon="x", dag=0, herkomst="curium", labels=["familie"])) == ["z", "n", "b", "s"]
 
 
 def test_regels_van_een_ster():

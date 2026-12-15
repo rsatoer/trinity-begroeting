@@ -33,6 +33,7 @@ from .const import (
     CONF_DAGEN,
     CONF_DEUR_MINUTEN,
     CONF_DEUREN,
+    CONF_HERKOMST_MINUTEN,
     CONF_KIND,
     CONF_LAADSENSOR,
     CONF_LUISTEREN,
@@ -50,13 +51,14 @@ from .const import (
     LUISTEREN_BIJ_VRAAG,
     SIGNAAL_BIJGEWERKT,
     STANDAARD_MOMENTEN,
+    STANDAARD_PLAATSEN,
     SUBENTRY_PERSOON,
     UITGESCHAKELD_VANAF,
     WACHT_NA_TABLET,
 )
 from .opdracht import Opdracht, Opdrachtmaker, Wie
 from .opslag import Opslag
-from .planeten import Planeten
+from .planeten import Planeten, zone_id_voor
 from .spreken import speelt_muziek, spreek
 from .sterrenbeelden import DAGEN, PersoonInfo
 from .telefoon import aan_lader, laadsensoren
@@ -391,9 +393,18 @@ class Motor:
         if oud is None or oud.state == nieuw.state:
             return
         if oud.state not in ("home", "not_home", "unknown", "unavailable"):
-            self.opslag.zet_herkomst(persoon.naam, oud.state, oud.last_changed, nu)
+            self._plek_verlaten(persoon, oud.state, oud.last_changed, nu)
         if nieuw.state == "home" and oud.state not in ("home", "unknown", "unavailable"):
             self.thuisgekomen(persoon, nu)
+
+    @callback
+    def _plek_verlaten(self, persoon: Persoon, zone: str, binnen: datetime, nu: datetime) -> None:
+        """Een plek telt alleen als iemand er lang genoeg was; een korte doortocht laat de vorige plek staan."""
+        minimaal = self.opties.get(CONF_HERKOMST_MINUTEN) or STANDAARD_PLAATSEN[CONF_HERKOMST_MINUTEN]
+        if nu - binnen < timedelta(minutes=float(minimaal)):
+            _LOGGER.debug("%s was maar even in %s: telt niet als plek", persoon.naam, zone)
+            return
+        self.opslag.zet_herkomst(persoon.naam, zone, binnen, nu, zone_id_voor(self.hass, zone))
 
     @callback
     def thuisgekomen(self, persoon: Persoon, nu: datetime) -> None:
@@ -482,9 +493,10 @@ class Motor:
             self.hass, self._begroet(moment, wie, "alarm uit met een andere code", 0), f"{moment} gast"
         )
 
-    async def _herkomst(self, naam: str, nu: datetime) -> str | None:
+    async def _herkomst(self, naam: str, nu: datetime) -> tuple[str | None, list[str]]:
         gegevens, _ = await self.planeten.haal("herkomst", naam, nu)
-        return (gegevens.get("herkomst") or {}).get("zone")
+        herkomst = gegevens.get("herkomst") or {}
+        return herkomst.get("zone"), list(herkomst.get("labels") or [])
 
     async def _begroet(self, moment: str, wie: Wie, reden: str, vertraging: float) -> None:
         if vertraging:
@@ -494,7 +506,8 @@ class Motor:
         if speler := speelt_muziek(self.hass, mo):
             self._klaar(moment, wie, reden, f"overgeslagen: er speelt muziek op {speler}", None)
             return
-        opdracht = await self.maker.maak(moment, wie, nu, herkomst=await self._herkomst(wie.naam, nu))
+        zone, labels = await self._herkomst(wie.naam, nu)
+        opdracht = await self.maker.maak(moment, wie, nu, herkomst=zone, labels=labels)
         luisteren = (
             mo.get(CONF_LUISTEREN) == LUISTEREN_BIJ_VRAAG
             and opdracht.luisteren_bij_vraag
@@ -532,11 +545,15 @@ class Motor:
     # Proefbegroeting
     # ------------------------------------------------------------------
 
-    async def proef(self, moment: str, naam: str, spreken: bool) -> dict[str, Any]:
+    async def proef(
+        self, moment: str, naam: str, spreken: bool, sterrenbeeld: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         nu = dt_util.now()
-        persoon = self.persoon_bij_naam(naam)
-        wie = self.wie_voor([persoon]) if persoon else Wie(naam=naam)
-        opdracht = await self.maker.maak(moment, wie, nu, herkomst=await self._herkomst(wie.naam, nu))
+        # "Robert en Salina" proeft de nachtwens voor twee.
+        gevonden = [self.persoon_bij_naam(deel.strip()) for deel in naam.split(" en ")]
+        wie = self.wie_voor(gevonden) if gevonden and all(gevonden) else Wie(naam=naam)
+        zone, labels = await self._herkomst(wie.naam, nu)
+        opdracht = await self.maker.maak(moment, wie, nu, herkomst=zone, labels=labels, sterrenbeeld=sterrenbeeld)
         mo = self.moment_opties(moment)
         luisteren = (
             mo.get(CONF_LUISTEREN) == LUISTEREN_BIJ_VRAAG

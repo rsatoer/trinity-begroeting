@@ -47,6 +47,10 @@ CONF_ALARMCODE = "alarmcode"
 CONF_KIND = "kind"
 CONF_ONDERWERPEN = "onderwerpen"
 
+# Plaatsen (herkomst)
+CONF_HERKOMST_MINUTEN = "herkomst_minuten"
+CONF_HERKOMST_TELT = "herkomst_telt_minuten"
+
 # Per moment
 CONF_VAN = "van"
 CONF_TOT = "tot"
@@ -105,6 +109,11 @@ STANDAARD_MOMENTEN: dict[str, dict[str, Any]] = {
 STANDAARD_SENSOREN: dict[str, Any] = {
     CONF_SENSOR_UREN: 6,
     CONF_BATTERIJ: 15,
+}
+
+STANDAARD_PLAATSEN: dict[str, Any] = {
+    CONF_HERKOMST_MINUTEN: 30,
+    CONF_HERKOMST_TELT: 60,
 }
 
 STANDAARD_ENERGIE: dict[str, Any] = {
