@@ -72,8 +72,9 @@ class Opdrachtmaker:
         herkomst: str | None = None,
         labels: list[str] | None = None,
         kans: Callable[[], float] = random.random,
+        sterrenbeeld: dict[str, Any] | None = None,
     ) -> Opdracht:
-        sb = self.opslag.sterrenbeeld(moment)
+        sb = sterrenbeeld or self.opslag.sterrenbeeld(moment)
         lichamen = sb["lichamen"]
         pad = route(sb, Keuzes(persoon=wie.naam, dag=nu.weekday(), herkomst=herkomst, labels=labels or [], kans=kans))
         minuut = nu.hour * 60 + nu.minute
@@ -104,9 +105,9 @@ class Opdrachtmaker:
             soort = lichaam.get("soort")
             naam = lichaam.get("naam") or soort
             if soort == "zon":
-                verslag.append({"soort": soort, "naam": naam, "bijdrage": moment})
+                verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": moment})
             elif soort == "nevel":
-                verslag.append({"soort": soort, "naam": naam, "bijdrage": wie.naam})
+                verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": wie.naam})
             elif soort == "planeet":
                 bron = lichaam.get("bron", "")
                 if bron in opgehaald:
@@ -114,11 +115,11 @@ class Opdrachtmaker:
                 gegevens, samenvatting = await self.planeten.haal(bron, wie.naam, nu)
                 variabelen.update(gegevens)
                 opgehaald.add(bron)
-                verslag.append({"soort": soort, "naam": naam, "bijdrage": samenvatting})
+                verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": samenvatting})
             elif soort == "ster":
                 doet_mee, reden = ster_doet_mee(lichaam, nu.weekday(), minuut, kans)
                 if not doet_mee:
-                    verslag.append({"soort": soort, "naam": naam, "bijdrage": f"overgeslagen: {reden}"})
+                    verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": f"overgeslagen: {reden}"})
                     continue
                 opties = lichaam.get("opties") or []
                 if opties:
@@ -131,7 +132,7 @@ class Opdrachtmaker:
                     reserve = await self._render(lichaam.get("reserve", ""), variabelen)
                 except Exception as fout:  # noqa: BLE001 - een kapotte ster slaan we over
                     _LOGGER.warning("Ster %s (%s) gaf een fout: %s", naam, sleutel, fout)
-                    verslag.append({"soort": soort, "naam": naam, "bijdrage": f"fout: {fout}"})
+                    verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": f"fout: {fout}"})
                     continue
                 if stuk:
                     stukken.append(stuk)
@@ -139,9 +140,9 @@ class Opdrachtmaker:
                     geen_luisteren = geen_luisteren or bool(lichaam.get("geen_luisteren"))
                 if reserve:
                     reserves.append(reserve)
-                verslag.append({"soort": soort, "naam": naam, "bijdrage": stuk or "zegt nu niets"})
+                verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": stuk or "zegt nu niets"})
             elif soort == "satelliet":
-                verslag.append({"soort": soort, "naam": naam, "bijdrage": ""})
+                verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": ""})
 
         kop = (
             f"Je bent Trinity en begroet {wie.naam}, {PLEK[moment][1 if ' en ' in wie.naam else 0]}. "

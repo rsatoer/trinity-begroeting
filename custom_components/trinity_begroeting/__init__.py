@@ -15,6 +15,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
+from . import paneel
 from .const import DOMAIN
 from .motor import Motor, personen_uit
 from .opslag import Opslag
@@ -42,6 +43,7 @@ type BegroetingEntry = ConfigEntry[Gegevens]
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     _registreer_diensten(hass)
+    await paneel.async_registreer_statisch(hass)
     return True
 
 
@@ -55,10 +57,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: BegroetingEntry) -> bool
     entry.async_on_unload(motor.stop)
     entry.async_on_unload(entry.add_update_listener(_herlaad))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await paneel.async_toon_paneel(hass)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: BegroetingEntry) -> bool:
+    paneel.verberg_paneel(hass)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 

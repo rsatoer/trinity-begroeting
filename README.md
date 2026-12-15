@@ -69,6 +69,20 @@ Elke begroeting is een route langs een sterrenbeeld:
 De basisvoorbeelden worden gemaakt uit de personen en hun onderwerpen. Zolang je een sterrenbeeld niet zelf
 aanpast, volgt het de personen in de instellingen.
 
+### De sterrenhemel
+
+In de zijbalk staat **Begroetingen** (alleen voor beheerders). Daar pas je de sterrenbeelden aan:
+
+- Kies bovenaan het moment. Sleep een planeet, ster of nevel uit de lijst links naar de hemel, of klik erop.
+- Sleep een hemellichaam om het te verplaatsen. Trek vanaf het bolletje ernaast een lijn naar een ander.
+  Klik op een lijn om de voorwaarde te zetten (bij een nevel) of hem weg te halen.
+- Klik op een ster om de tekst aan te passen: **Eenvoudig** (tekst met velden als `{{ persoon }}`) of **Code**
+  (Jinja). Daaronder dagen, tijden, kans en of Trinity daarna luistert.
+- **Proefbegroeting** laat de route oplichten en toont de opdracht voor Trinity, ook met wijzigingen die nog
+  niet zijn opgeslagen. **Laat horen** spreekt hem echt uit. Niets werkt mee voordat je op **Opslaan** drukt.
+- Met het tandwiel zet je de bewegende hemel (sterren, nevels, vallende sterren, het stelsel van Trinity) aan
+  of uit, en herstel je een moment naar het basisvoorbeeld.
+
 ## Acties
 
 | Actie | Wat |

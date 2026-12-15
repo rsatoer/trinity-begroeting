@@ -30,6 +30,7 @@ class Opslag:
         self.data.setdefault("begroet", {})
         self.data.setdefault("herkomst", {})
         self.data.setdefault("opties", {})
+        self.data.setdefault("weergave", {})
         # Basisvoorbeelden die nog niet met de hand zijn aangepast, volgen de personen in de instellingen.
         for moment, sb in alle_standaard(personen).items():
             if not self.data["aangepast"].get(moment) or moment not in self.data["sterrenbeelden"]:

@@ -4,6 +4,9 @@
   "after_dependencies": [
     "conversation",
     "forecast_solar",
+    "frontend",
+    "http",
+    "panel_custom",
     "persistent_notification",
     "recorder",
     "trinity",
@@ -13,12 +16,14 @@
     "@rsatoer"
   ],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": [
+    "websocket_api"
+  ],
   "documentation": "https://github.com/rsatoer/trinity-begroeting",
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/rsatoer/trinity-begroeting/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

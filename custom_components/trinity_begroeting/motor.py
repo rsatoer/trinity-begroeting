@@ -545,12 +545,15 @@ class Motor:
     # Proefbegroeting
     # ------------------------------------------------------------------
 
-    async def proef(self, moment: str, naam: str, spreken: bool) -> dict[str, Any]:
+    async def proef(
+        self, moment: str, naam: str, spreken: bool, sterrenbeeld: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         nu = dt_util.now()
-        persoon = self.persoon_bij_naam(naam)
-        wie = self.wie_voor([persoon]) if persoon else Wie(naam=naam)
+        # "Robert en Salina" proeft de nachtwens voor twee.
+        gevonden = [self.persoon_bij_naam(deel.strip()) for deel in naam.split(" en ")]
+        wie = self.wie_voor(gevonden) if gevonden and all(gevonden) else Wie(naam=naam)
         zone, labels = await self._herkomst(wie.naam, nu)
-        opdracht = await self.maker.maak(moment, wie, nu, herkomst=zone, labels=labels)
+        opdracht = await self.maker.maak(moment, wie, nu, herkomst=zone, labels=labels, sterrenbeeld=sterrenbeeld)
         mo = self.moment_opties(moment)
         luisteren = (
             mo.get(CONF_LUISTEREN) == LUISTEREN_BIJ_VRAAG
