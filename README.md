@@ -20,6 +20,12 @@ Trinity begroet wie opstaat, thuiskomt of naar bed gaat: op de wandtablet met de
 
 ## Instellen
 
+De integratie vult vooraf in wat hij kan vinden: de Trinity-tablet, het alarm, het weer, de assistent met
+"Trinity" in de naam, Piper, bewegingssensoren in de ruimte van de tablet en in de keuken, deursensoren, de
+P1-meter (HomeWizard), de omvormer (SMA), de warmtepomp-controller, een speaker in de slaapkamer, en een persoon
+per persoon in Home Assistant. Jij past aan wat niet klopt. Een onderdeel dat je zelf hebt opgeslagen, vult hij
+daarna niet meer aan.
+
 1. **Bij het toevoegen**: de wandtablet, het alarm en het weer.
 2. **Personen**: Settings › Devices & services › Trinity Begroeting › **Persoon toevoegen**. Per persoon de
    naam, de persoon in Home Assistant, de naam van de alarmcode en de onderwerpen. De laadsensor van de

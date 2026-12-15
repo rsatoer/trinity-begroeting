@@ -6,10 +6,13 @@ from typing import Any
 
 import voluptuous as vol
 
+from types import MappingProxyType
+
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
+    ConfigSubentryData,
     ConfigSubentryFlow,
     OptionsFlow,
     SubentryFlowResult,
@@ -88,6 +91,9 @@ from .const import (
     SUBENTRY_PERSOON,
 )
 from .sterrenbeelden import MOMENTEN, ONDERWERPEN
+from .voorinvullen import Zoeker, aanvullen
+
+BEWAARD = "bewaard"  # de onderdelen die je zelf al hebt opgeslagen: daar vult de integratie niets meer voor
 
 
 def _entity(*domeinen: str, meerdere: bool = False, **extra: Any) -> EntitySelector:
@@ -214,10 +220,31 @@ class BegroetingConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        zoeker = Zoeker(self.hass)
         if user_input is not None:
-            opties = {**STANDAARD_SENSOREN, **STANDAARD_PLAATSEN, **STANDAARD_ENERGIE, **user_input}
-            return self.async_create_entry(title=NAAM, data={}, options=opties)
-        return self.async_show_form(step_id="user", data_schema=SCHEMA_ALGEMEEN)
+            opties = {
+                **STANDAARD_SENSOREN,
+                **STANDAARD_PLAATSEN,
+                **STANDAARD_ENERGIE,
+                **zoeker.sensoren(user_input.get(CONF_TABLET)),
+                **zoeker.energie(),
+                **user_input,
+            }
+            if nacht := zoeker.nacht():
+                opties["nacht"] = {**STANDAARD_MOMENTEN["nacht"], **nacht}
+            personen = [
+                ConfigSubentryData(
+                    data=MappingProxyType(persoon),
+                    subentry_type=SUBENTRY_PERSOON,
+                    title=persoon[CONF_NAAM],
+                    unique_id=None,
+                )
+                for persoon in zoeker.personen()
+            ]
+            return self.async_create_entry(title=NAAM, data={}, options=opties, subentries=personen)
+        return self.async_show_form(
+            step_id="user", data_schema=self.add_suggested_values_to_schema(SCHEMA_ALGEMEEN, zoeker.algemeen())
+        )
 
     @staticmethod
     @callback
@@ -238,6 +265,24 @@ class BegroetingOpties(OptionsFlow):
             step_id="init", menu_options=["algemeen", "sensoren", "plaatsen", "energie", *MOMENTEN]
         )
 
+    def _bewaar(self, huidig: dict[str, Any], onderdeel: str) -> ConfigFlowResult:
+        huidig[BEWAARD] = sorted({*huidig.get(BEWAARD, []), onderdeel})
+        return self.async_create_entry(data=huidig)
+
+    def _voorstel(self, onderdeel: str) -> dict[str, Any]:
+        if onderdeel in self.config_entry.options.get(BEWAARD, []):
+            return {}
+        zoeker = Zoeker(self.hass)
+        if onderdeel == "algemeen":
+            return zoeker.algemeen()
+        if onderdeel == "sensoren":
+            return zoeker.sensoren(self.config_entry.options.get(CONF_TABLET))
+        if onderdeel == "energie":
+            return zoeker.energie()
+        if onderdeel == "nacht":
+            return zoeker.nacht()
+        return {}
+
     def _plat(
         self,
         step_id: str,
@@ -251,8 +296,10 @@ class BegroetingOpties(OptionsFlow):
             for sleutel in sleutels:
                 huidig.pop(sleutel, None)
             huidig.update(invoer)
-            return self.async_create_entry(data=huidig)
-        waarden = {**standaard, **{k: v for k, v in huidig.items() if k in sleutels}}
+            return self._bewaar(huidig, step_id)
+        waarden = aanvullen(
+            {**standaard, **{k: v for k, v in huidig.items() if k in sleutels}}, self._voorstel(step_id)
+        )
         return self.async_show_form(step_id=step_id, data_schema=self.add_suggested_values_to_schema(schema, waarden))
 
     async def async_step_algemeen(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -271,8 +318,8 @@ class BegroetingOpties(OptionsFlow):
         huidig = dict(self.config_entry.options)
         if invoer is not None:
             huidig[moment] = invoer
-            return self.async_create_entry(data=huidig)
-        waarden = {**STANDAARD_MOMENTEN[moment], **(huidig.get(moment) or {})}
+            return self._bewaar(huidig, moment)
+        waarden = aanvullen({**STANDAARD_MOMENTEN[moment], **(huidig.get(moment) or {})}, self._voorstel(moment))
         return self.async_show_form(
             step_id=moment, data_schema=self.add_suggested_values_to_schema(schema_moment(moment), waarden)
         )
