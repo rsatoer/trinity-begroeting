@@ -83,6 +83,17 @@ In de zijbalk staat **Begroetingen** (alleen voor beheerders). Daar pas je de st
 - Met het tandwiel zet je de bewegende hemel (sterren, nevels, vallende sterren, het stelsel van Trinity) aan
   of uit, en herstel je een moment naar het basisvoorbeeld.
 
+### Logboek
+
+De tab **Logboek** in het paneel laat per dag zien wat er gebeurde (lader, beweging, deur, alarm, thuiskomst),
+wat de integratie besloot (wacht op een deur, op scherp, begroeting gestart) en waarom hij níet begroette
+(al begroet, buiten de tijd, alarm stond aan, samen thuis, geen beweging op tijd, muziek, uitgeschakeld).
+Rood is een fout. **Kopieer** zet het logboek met een kop (versies, instellingen, hoe alles er nu bij staat)
+op het klembord, zodat iemand anders het zonder uitleg kan lezen. Het logboek bewaart zeven dagen en zit ook in
+**Settings › Devices & services › Trinity Begroeting › ⋮ › Download diagnostics**.
+
+Het eigen icoon van de integratie verschijnt vanaf Home Assistant 2026.3.
+
 ## Acties
 
 | Actie | Wat |

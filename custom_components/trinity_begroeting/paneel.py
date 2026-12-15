@@ -13,6 +13,8 @@ from homeassistant.core import HomeAssistant, callback
 
 from .const import DOMAIN, STANDAARD_MOMENTEN
 from .sterrenbeelden import BRONNEN, KEUZES, MOMENTEN, ONDERWERPEN, PLANEET_NAMEN, STERREN, GROET, controleer
+from .logboek import als_tekst
+from .logboek import kop as logboek_kop
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -71,7 +73,7 @@ def _versie() -> str:
 
 async def async_registreer_statisch(hass: HomeAssistant) -> None:
     """Het JavaScript van het paneel serveren en de websocket-opdrachten registreren (één keer)."""
-    for opdracht in (ws_lees, ws_bewaar, ws_proef, ws_herstel, ws_weergave):
+    for opdracht in (ws_lees, ws_bewaar, ws_proef, ws_herstel, ws_weergave, ws_logboek):
         websocket_api.async_register_command(hass, opdracht)
     if hass.http is None:
         return
@@ -220,3 +222,31 @@ async def ws_weergave(hass: HomeAssistant, connection: websocket_api.ActiveConne
         gegevens.opslag.data["weergave"] = {**gegevens.opslag.data.get("weergave", {}), **nieuw}
         await gegevens.opslag.bewaar()
     connection.send_result(msg["id"], _weergave(gegevens))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/logboek",
+        vol.Optional("dag"): vol.Any(None, str),
+        vol.Optional("persoon"): vol.Any(None, str),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_logboek(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    gegevens = _gegevens(hass)
+    if gegevens is None:
+        connection.send_error(msg["id"], "niet_geladen", "Trinity Begroeting is niet geladen.")
+        return
+    dag, persoon = msg.get("dag") or None, msg.get("persoon") or None
+    regels = gegevens.logboek.lees(dag, persoon)
+    k = await logboek_kop(hass, gegevens.motor)
+    connection.send_result(
+        msg["id"],
+        {
+            "dagen": gegevens.logboek.dagen(),
+            "regels": regels,
+            "kop": k,
+            "tekst": als_tekst(k, regels, dag, persoon),
+        },
+    )
