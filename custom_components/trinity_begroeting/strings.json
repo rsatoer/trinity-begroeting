@@ -70,8 +70,8 @@
           "batterij_procent": "Battery low below"
         },
         "data_description": {
-          "pir": "Morning: after the phone leaves the charger, someone walks past one of these.",
-          "deuren": "After coming home, the greeting waits until one of these opens.",
+          "pir": "Morning: after the phone leaves the charger, someone walks past one of these. Coming home: after a door, motion here starts the greeting.",
+          "deuren": "After coming home, a door that opens puts the greeting on standby.",
           "negeren": "Left out of the planet Sensors."
         }
       },
@@ -123,12 +123,13 @@
           "luisteren": "Listen after the greeting",
           "pir_minuten": "Wait for motion at most",
           "tweede_minuten": "Second person within (skipped)",
-          "deur_minuten": "Wait for a door at most",
+          "scherp_minuten": "After a door, wait for motion at most",
           "samen_minuten": "Coming home together within"
         },
         "data_description": {
           "speaker": "With the wall tablet you get the visual, and Trinity can listen.",
-          "muziekspeler": "With the wall tablet: the speaker that the Trinity app plays on."
+          "muziekspeler": "With the wall tablet: the speaker that the Trinity app plays on.",
+          "scherp_minuten": "No motion in time? Then nothing happens, and the next door tries again until the evening ends."
         }
       },
       "middag": {
@@ -143,12 +144,13 @@
           "luisteren": "Listen after the greeting",
           "pir_minuten": "Wait for motion at most",
           "tweede_minuten": "Second person within (skipped)",
-          "deur_minuten": "Wait for a door at most",
+          "scherp_minuten": "After a door, wait for motion at most",
           "samen_minuten": "Coming home together within"
         },
         "data_description": {
           "speaker": "With the wall tablet you get the visual, and Trinity can listen.",
-          "muziekspeler": "With the wall tablet: the speaker that the Trinity app plays on."
+          "muziekspeler": "With the wall tablet: the speaker that the Trinity app plays on.",
+          "scherp_minuten": "No motion in time? Then nothing happens, and the next door tries again until the evening ends."
         }
       },
       "avond": {
@@ -163,12 +165,13 @@
           "luisteren": "Listen after the greeting",
           "pir_minuten": "Wait for motion at most",
           "tweede_minuten": "Second person within (skipped)",
-          "deur_minuten": "Wait for a door at most",
+          "scherp_minuten": "After a door, wait for motion at most",
           "samen_minuten": "Coming home together within"
         },
         "data_description": {
           "speaker": "With the wall tablet you get the visual, and Trinity can listen.",
-          "muziekspeler": "With the wall tablet: the speaker that the Trinity app plays on."
+          "muziekspeler": "With the wall tablet: the speaker that the Trinity app plays on.",
+          "scherp_minuten": "No motion in time? Then nothing happens, and the next door tries again until the evening ends."
         }
       },
       "nacht": {
@@ -183,12 +186,13 @@
           "luisteren": "Listen after the greeting",
           "pir_minuten": "Wait for motion at most",
           "tweede_minuten": "Second person within (skipped)",
-          "deur_minuten": "Wait for a door at most",
+          "scherp_minuten": "After a door, wait for motion at most",
           "samen_minuten": "Coming home together within"
         },
         "data_description": {
           "speaker": "With the wall tablet you get the visual, and Trinity can listen.",
-          "muziekspeler": "With the wall tablet: the speaker that the Trinity app plays on."
+          "muziekspeler": "With the wall tablet: the speaker that the Trinity app plays on.",
+          "scherp_minuten": "No motion in time? Then nothing happens, and the next door tries again until the evening ends."
         }
       }
     }

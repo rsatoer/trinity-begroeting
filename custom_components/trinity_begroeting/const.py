@@ -61,7 +61,7 @@ CONF_MUZIEK_ANNULEREN = "muziek_annuleren"
 CONF_LUISTEREN = "luisteren"
 CONF_PIR_MINUTEN = "pir_minuten"
 CONF_TWEEDE_MINUTEN = "tweede_minuten"
-CONF_DEUR_MINUTEN = "deur_minuten"
+CONF_SCHERP_MINUTEN = "scherp_minuten"
 CONF_SAMEN_MINUTEN = "samen_minuten"
 
 LUISTEREN_BIJ_VRAAG = "bij_vraag"
@@ -85,7 +85,7 @@ STANDAARD_MOMENTEN: dict[str, dict[str, Any]] = {
         CONF_DAGEN: ALLE_DAGEN,
         CONF_MUZIEK_ANNULEREN: True,
         CONF_LUISTEREN: LUISTEREN_BIJ_VRAAG,
-        CONF_DEUR_MINUTEN: 15,
+        CONF_SCHERP_MINUTEN: 5,
         CONF_SAMEN_MINUTEN: 5,
     },
     "avond": {
@@ -94,7 +94,7 @@ STANDAARD_MOMENTEN: dict[str, dict[str, Any]] = {
         CONF_DAGEN: ALLE_DAGEN,
         CONF_MUZIEK_ANNULEREN: True,
         CONF_LUISTEREN: LUISTEREN_BIJ_VRAAG,
-        CONF_DEUR_MINUTEN: 15,
+        CONF_SCHERP_MINUTEN: 5,
         CONF_SAMEN_MINUTEN: 5,
     },
     "nacht": {

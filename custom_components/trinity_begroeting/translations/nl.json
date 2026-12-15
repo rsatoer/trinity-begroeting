@@ -70,8 +70,8 @@
           "batterij_procent": "Batterij bijna leeg onder"
         },
         "data_description": {
-          "pir": "Ochtend: na de telefoon van de lader loopt iemand langs een van deze.",
-          "deuren": "Na thuiskomst wacht de begroeting tot een van deze opengaat.",
+          "pir": "Ochtend: na de telefoon van de lader loopt iemand langs een van deze. Thuiskomen: na een deur start beweging hier de begroeting.",
+          "deuren": "Na thuiskomst zet een deur die opengaat de begroeting op scherp.",
           "negeren": "Doen niet mee met de planeet Sensoren."
         }
       },
@@ -123,12 +123,13 @@
           "luisteren": "Luisteren na de begroeting",
           "pir_minuten": "Maximaal wachten op beweging",
           "tweede_minuten": "Tweede persoon binnen (overgeslagen)",
-          "deur_minuten": "Maximaal wachten op een deur",
+          "scherp_minuten": "Na een deur maximaal wachten op beweging",
           "samen_minuten": "Samen thuiskomen binnen"
         },
         "data_description": {
           "speaker": "Met de wandtablet krijg je de visual en kan Trinity luisteren.",
-          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt."
+          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt.",
+          "scherp_minuten": "Geen beweging op tijd? Dan gebeurt er niets, en de volgende deur probeert het opnieuw tot de avond voorbij is."
         }
       },
       "middag": {
@@ -143,12 +144,13 @@
           "luisteren": "Luisteren na de begroeting",
           "pir_minuten": "Maximaal wachten op beweging",
           "tweede_minuten": "Tweede persoon binnen (overgeslagen)",
-          "deur_minuten": "Maximaal wachten op een deur",
+          "scherp_minuten": "Na een deur maximaal wachten op beweging",
           "samen_minuten": "Samen thuiskomen binnen"
         },
         "data_description": {
           "speaker": "Met de wandtablet krijg je de visual en kan Trinity luisteren.",
-          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt."
+          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt.",
+          "scherp_minuten": "Geen beweging op tijd? Dan gebeurt er niets, en de volgende deur probeert het opnieuw tot de avond voorbij is."
         }
       },
       "avond": {
@@ -163,12 +165,13 @@
           "luisteren": "Luisteren na de begroeting",
           "pir_minuten": "Maximaal wachten op beweging",
           "tweede_minuten": "Tweede persoon binnen (overgeslagen)",
-          "deur_minuten": "Maximaal wachten op een deur",
+          "scherp_minuten": "Na een deur maximaal wachten op beweging",
           "samen_minuten": "Samen thuiskomen binnen"
         },
         "data_description": {
           "speaker": "Met de wandtablet krijg je de visual en kan Trinity luisteren.",
-          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt."
+          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt.",
+          "scherp_minuten": "Geen beweging op tijd? Dan gebeurt er niets, en de volgende deur probeert het opnieuw tot de avond voorbij is."
         }
       },
       "nacht": {
@@ -183,12 +186,13 @@
           "luisteren": "Luisteren na de begroeting",
           "pir_minuten": "Maximaal wachten op beweging",
           "tweede_minuten": "Tweede persoon binnen (overgeslagen)",
-          "deur_minuten": "Maximaal wachten op een deur",
+          "scherp_minuten": "Na een deur maximaal wachten op beweging",
           "samen_minuten": "Samen thuiskomen binnen"
         },
         "data_description": {
           "speaker": "Met de wandtablet krijg je de visual en kan Trinity luisteren.",
-          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt."
+          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt.",
+          "scherp_minuten": "Geen beweging op tijd? Dan gebeurt er niets, en de volgende deur probeert het opnieuw tot de avond voorbij is."
         }
       }
     }

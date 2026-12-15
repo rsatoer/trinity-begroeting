@@ -46,7 +46,6 @@ from .const import (
     CONF_BOILER_TEMP,
     CONF_BOILER_VERMOGEN,
     CONF_DAGEN,
-    CONF_DEUR_MINUTEN,
     CONF_DEUREN,
     CONF_EXPORT,
     CONF_HERKOMST_MINUTEN,
@@ -68,6 +67,7 @@ from .const import (
     CONF_PIR,
     CONF_PIR_MINUTEN,
     CONF_SAMEN_MINUTEN,
+    CONF_SCHERP_MINUTEN,
     CONF_SENSOR_UREN,
     CONF_SPEAKER,
     CONF_TABLET,
@@ -178,7 +178,7 @@ def schema_moment(moment: str) -> vol.Schema:
         velden[vol.Required(CONF_PIR_MINUTEN)] = _getal(1, 120, 1, "min")
         velden[vol.Required(CONF_TWEEDE_MINUTEN)] = _getal(0, 120, 1, "min")
     if moment in ("middag", "avond"):
-        velden[vol.Required(CONF_DEUR_MINUTEN)] = _getal(1, 60, 1, "min")
+        velden[vol.Required(CONF_SCHERP_MINUTEN)] = _getal(1, 60, 1, "min")
         velden[vol.Required(CONF_SAMEN_MINUTEN)] = _getal(0, 60, 1, "min")
     return vol.Schema(velden)
 

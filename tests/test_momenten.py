@@ -93,6 +93,8 @@ async def test_avond_thuiskomst_wacht_op_deur(hass: HomeAssistant, freezer, entr
     assert vraag == []
     hass.states.async_set(DEUR, "on")
     await _klaar(hass)
+    assert vraag == []  # de deur zet alleen op scherp
+    await _beweging(hass)
     assert len(vraag) == 1
     assert "Salina" in vraag[0].data["tekst"]
     assert "massagepraktijk" in vraag[0].data["tekst"]
@@ -101,15 +103,134 @@ async def test_avond_thuiskomst_wacht_op_deur(hass: HomeAssistant, freezer, entr
     assert vraag[0].data["luisteren"] is True  # de ster Waar vandaan stelt een vraag
 
 
+async def _deur(hass: HomeAssistant) -> None:
+    hass.states.async_set(DEUR, "on")
+    await _klaar(hass)
+    hass.states.async_set(DEUR, "off")
+    await _klaar(hass)
+
+
+async def _beweging(hass: HomeAssistant) -> None:
+    hass.states.async_set(PIR, "on")
+    await _klaar(hass)
+    hass.states.async_set(PIR, "off")
+    await _klaar(hass)
+
+
 async def _thuis(hass, freezer, persoon, stappen) -> None:
     for uur, minuut, staat in stappen:
         _op(freezer, uur, minuut)
         hass.states.async_set(persoon, staat)
         await _klaar(hass)
-    hass.states.async_set(DEUR, "on")
+    await _deur(hass)
+    await _beweging(hass)
+
+
+async def test_geen_beweging_na_de_deur_dan_later_opnieuw(hass: HomeAssistant, freezer, entry, vraag) -> None:
+    _op(freezer, 13, 0)
+    hass.states.async_set("person.rsatoer", "not_home")
     await _klaar(hass)
-    hass.states.async_set(DEUR, "off")
+    _op(freezer, 14, 0)
+    hass.states.async_set("person.rsatoer", "home")
     await _klaar(hass)
+    _op(freezer, 14, 1)
+    await _deur(hass)
+    _op(freezer, 14, 7)  # meer dan 5 minuten na de deur: niet meer op scherp
+    await _beweging(hass)
+    assert vraag == []
+    _op(freezer, 15, 0)  # terug uit de schuur
+    await _deur(hass)
+    _op(freezer, 15, 1)
+    await _beweging(hass)
+    assert len(vraag) == 1
+    assert "fijne middag" in vraag[0].data["tekst"]
+    _op(freezer, 15, 30)
+    await _deur(hass)
+    await _beweging(hass)
+    assert len(vraag) == 1  # begroet is begroet
+
+
+async def test_doorschuiven_naar_de_avond(hass: HomeAssistant, freezer, entry, vraag) -> None:
+    _op(freezer, 17, 0)
+    hass.states.async_set("person.rsatoer", "not_home")
+    await _klaar(hass)
+    _op(freezer, 17, 50)
+    hass.states.async_set("person.rsatoer", "home")
+    await _klaar(hass)
+    _op(freezer, 17, 52)
+    await _deur(hass)
+    _op(freezer, 18, 30)
+    await _beweging(hass)
+    assert vraag == []
+    await _deur(hass)
+    _op(freezer, 18, 31)
+    await _beweging(hass)
+    assert len(vraag) == 1
+    assert "fijne avond" in vraag[0].data["tekst"]
+
+
+async def test_beweging_zonder_deur_begroet_niet(hass: HomeAssistant, freezer, entry, vraag) -> None:
+    _op(freezer, 13, 0)
+    hass.states.async_set("person.salina", "not_home")
+    await _klaar(hass)
+    _op(freezer, 14, 0)
+    hass.states.async_set("person.salina", "home")
+    await _klaar(hass)
+    await _beweging(hass)
+    assert vraag == []
+
+
+async def test_weer_weg_dan_geen_begroeting(hass: HomeAssistant, freezer, entry, vraag) -> None:
+    await _thuis(hass, freezer, "person.salina", [(13, 0, "not_home"), (14, 0, "home"), (14, 10, "not_home")])
+    assert vraag == []
+
+
+async def test_samen_thuis_alleen_de_eerste(hass: HomeAssistant, freezer, entry, vraag) -> None:
+    _op(freezer, 13, 0)
+    hass.states.async_set("person.rsatoer", "not_home")
+    hass.states.async_set("person.salina", "not_home")
+    await _klaar(hass)
+    _op(freezer, 14, 0)
+    hass.states.async_set("person.rsatoer", "home")
+    await _klaar(hass)
+    _op(freezer, 14, 2)
+    hass.states.async_set("person.salina", "home")
+    await _klaar(hass)
+    for minuut in (3, 4, 5):
+        _op(freezer, 14, minuut)
+        await _deur(hass)
+        await _beweging(hass)
+    assert len(vraag) == 1
+    assert "Robert" in vraag[0].data["tekst"]
+
+
+async def test_alarm_uit_via_de_telefoon(hass: HomeAssistant, freezer, entry, vraag) -> None:
+    _op(freezer, 13, 0)
+    hass.states.async_set("person.rsatoer", "not_home")
+    hass.states.async_set("person.salina", "not_home")
+    hass.states.async_set(ALARM, "armed_away")
+    await _klaar(hass)
+    _op(freezer, 14, 0)
+    hass.states.async_set("person.rsatoer", "home")
+    await _klaar(hass)
+    _op(freezer, 14, 1)
+    hass.states.async_set(ALARM, "disarmed", {"changed_by": ""})
+    await _klaar(hass)
+    assert vraag == []
+    await _deur(hass)
+    await _beweging(hass)
+    assert len(vraag) == 1
+    assert "Robert" in vraag[0].data["tekst"]
+
+
+async def test_kind_wordt_niet_begroet_bij_thuiskomst(hass: HomeAssistant, freezer, entry, vraag) -> None:
+    motor = entry.runtime_data.motor
+    _op(freezer, 15, 0)
+    flinn = motor.persoon_bij_naam("Flinn")
+    motor.thuisgekomen(flinn, datetime(2026, 12, 15, 15, 0, tzinfo=TZ))
+    await _deur(hass)
+    await _beweging(hass)
+    assert vraag == []
 
 
 async def test_familie_uit_de_beschrijving_van_het_label(hass: HomeAssistant, freezer, entry, vraag) -> None:
