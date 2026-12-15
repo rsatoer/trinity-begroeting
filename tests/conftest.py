@@ -10,6 +10,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import label_registry as lr
 
 from custom_components.trinity_begroeting.const import DOMAIN
 
@@ -122,3 +124,14 @@ async def entry(hass: HomeAssistant, tijdzone: None, opties: dict[str, Any], vra
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
+
+
+def zone(hass: HomeAssistant, naam: str, object_id: str, label: str | None = None, beschrijving: str = "") -> None:
+    """Een zone op de kaart, eventueel met een label en de beschrijving van dat label."""
+    register = er.async_get(hass)
+    entry = register.async_get_or_create("zone", "zone", object_id, suggested_object_id=object_id)
+    hass.states.async_set(entry.entity_id, "0", {"friendly_name": naam})
+    if label:
+        labels = lr.async_get(hass)
+        gevonden = labels.async_get_label_by_name(label) or labels.async_create(label, description=beschrijving)
+        register.async_update_entity(entry.entity_id, labels={gevonden.label_id})

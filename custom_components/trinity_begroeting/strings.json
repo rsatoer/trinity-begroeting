@@ -33,6 +33,7 @@
         "menu_options": {
           "algemeen": "General",
           "sensoren": "Sensors",
+          "plaatsen": "Places",
           "energie": "Energy and boiler",
           "ochtend": "Morning: getting up",
           "middag": "Afternoon: coming home",
@@ -72,6 +73,18 @@
           "pir": "Morning: after the phone leaves the charger, someone walks past one of these.",
           "deuren": "After coming home, the greeting waits until one of these opens.",
           "negeren": "Left out of the planet Sensors."
+        }
+      },
+      "plaatsen": {
+        "title": "Places",
+        "description": "A place counts when it has a label. Trinity gets the name of the place and the description of its labels (Settings › Areas, labels & zones › Labels).",
+        "data": {
+          "herkomst_minuten": "Minimum time at a place",
+          "herkomst_telt_minuten": "Place counts after leaving for"
+        },
+        "data_description": {
+          "herkomst_minuten": "Shorter (driving through a zone) does not count.",
+          "herkomst_telt_minuten": "Coming home later: no question about the place."
         }
       },
       "energie": {
@@ -255,7 +268,7 @@
         "meldingen": "Notifications and faults (morning)",
         "planten": "Plants (afternoon)",
         "sensoren": "Sensors not responding (afternoon)",
-        "herkomst": "Where you came from (afternoon, evening)",
+        "herkomst": "The place you came from, if it has a label (afternoon, evening)",
         "ideeen": "Now and then an idea (afternoon)",
         "thee_weekend": "Tea and feet up (weekend evening)",
         "grapje": "A cheerful remark (evening)"

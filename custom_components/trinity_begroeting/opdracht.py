@@ -70,11 +70,12 @@ class Opdrachtmaker:
         wie: Wie,
         nu: datetime,
         herkomst: str | None = None,
+        labels: list[str] | None = None,
         kans: Callable[[], float] = random.random,
     ) -> Opdracht:
         sb = self.opslag.sterrenbeeld(moment)
         lichamen = sb["lichamen"]
-        pad = route(sb, Keuzes(persoon=wie.naam, dag=nu.weekday(), herkomst=herkomst, kans=kans))
+        pad = route(sb, Keuzes(persoon=wie.naam, dag=nu.weekday(), herkomst=herkomst, labels=labels or [], kans=kans))
         minuut = nu.hour * 60 + nu.minute
 
         variabelen: dict[str, Any] = copy.deepcopy(LEGE_GEGEVENS)

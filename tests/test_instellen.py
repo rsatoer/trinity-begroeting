@@ -57,3 +57,16 @@ async def test_persoon_toevoegen(hass: HomeAssistant, entry) -> None:
     assert resultaat["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert any(s.title == "Oma" for s in entry.subentries.values())
+
+
+async def test_opties_plaatsen(hass: HomeAssistant, entry) -> None:
+    resultaat = await hass.config_entries.options.async_init(entry.entry_id)
+    resultaat = await hass.config_entries.options.async_configure(resultaat["flow_id"], {"next_step_id": "plaatsen"})
+    assert resultaat["type"] is FlowResultType.FORM
+    resultaat = await hass.config_entries.options.async_configure(
+        resultaat["flow_id"], {"herkomst_minuten": 45, "herkomst_telt_minuten": 90}
+    )
+    assert resultaat["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options["herkomst_minuten"] == 45
+    assert entry.options["herkomst_telt_minuten"] == 90

@@ -24,7 +24,19 @@ Trinity begroet wie opstaat, thuiskomt of naar bed gaat: op de wandtablet met de
 2. **Personen**: Settings › Devices & services › Trinity Begroeting › **Persoon toevoegen**. Per persoon de
    naam, de persoon in Home Assistant, de naam van de alarmcode en de onderwerpen. De laadsensor van de
    telefoon zoekt de integratie zelf via de persoon, ook na een nieuwe telefoon.
-3. **Opties** (Configure): Sensoren, Energie en boiler, en per moment de tijden, de dagen en de speaker.
+3. **Opties** (Configure): Sensoren, Plaatsen, Energie en boiler, en per moment de tijden, de dagen en de speaker.
+
+### Plaatsen
+
+Kom je thuis van een plek waar je lang genoeg was, dan vraagt Trinity daar persoonlijk naar.
+
+- Een plek telt alleen als de zone een **label** heeft (Settings › Areas, labels & zones › Zones).
+- Trinity krijgt de naam van de plek, hoe lang je er was, en per label de naam en de **beschrijving** van dat
+  label (Settings › Areas, labels & zones › Labels). Zet in de beschrijving wie daar wonen en hoe ze bij jullie
+  horen, of de toon: "werkplek; begroet plagerig".
+- Onder Configure › Plaatsen: hoe lang je er minimaal moet zijn (standaard 30 minuten; een korte doortocht telt
+  niet en overschrijft de vorige plek niet) en hoe lang na vertrek de plek nog telt (standaard 60 minuten).
+- In een sterrenbeeld kan een nevel met de keuze herkomst ook op een label kiezen: `label:werk`.
 
 ## Hoe het werkt
 

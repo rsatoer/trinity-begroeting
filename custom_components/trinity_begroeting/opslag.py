@@ -80,9 +80,12 @@ class Opslag:
 
     # Herkomst: de laatste zone waar iemand was
 
-    def zet_herkomst(self, naam: str, zone: str, binnen: datetime, verlaten: datetime) -> None:
+    def zet_herkomst(
+        self, naam: str, zone: str, binnen: datetime, verlaten: datetime, zone_id: str | None = None
+    ) -> None:
         self.data["herkomst"][naam.lower()] = {
             "zone": zone,
+            "zone_id": zone_id,
             "binnen": binnen.isoformat(),
             "verlaten": verlaten.isoformat(),
         }
