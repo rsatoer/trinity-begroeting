@@ -31,7 +31,6 @@ from .const import (
     CONF_ALARM,
     CONF_ALARMCODE,
     CONF_DAGEN,
-    CONF_DEUR_MINUTEN,
     CONF_DEUREN,
     CONF_HERKOMST_MINUTEN,
     CONF_KIND,
@@ -44,6 +43,7 @@ from .const import (
     CONF_PIR,
     CONF_PIR_MINUTEN,
     CONF_SAMEN_MINUTEN,
+    CONF_SCHERP_MINUTEN,
     CONF_SPEAKER,
     CONF_TOT,
     CONF_TWEEDE_MINUTEN,
@@ -67,8 +67,8 @@ _LOGGER = logging.getLogger(__name__)
 
 ALARM_WACHT = timedelta(minutes=30)
 THUIS_RECENT = timedelta(minutes=15)
-NA_UITSCHAKELEN = timedelta(minutes=3)
-DEUR_VERTRAGING = 10  # seconden: even binnen laten komen
+DEUR_VERTRAGING = 10  # seconden: even binnen laten komen (alleen zonder bewegingssensor)
+THUISKOMST_MOMENTEN = ("middag", "avond")
 
 
 @dataclass
@@ -133,9 +133,9 @@ class Motor:
         self._opgestaan: dict[str, datetime] = {}
         self._overgeslagen: set[str] = set()
         self._wacht: dict[str, dict[str, Any]] = {}
-        self._deur_wacht: list[dict[str, Any]] = []
+        # Thuisgekomen maar nog niet begroet: naam -> {"persoon", "sinds", "scherp" (tot wanneer)}
+        self._te_begroeten: dict[str, dict[str, Any]] = {}
         self._thuiskomsten: dict[str, datetime] = {}
-        self._laatst_uitgeschakeld: datetime | None = None
         self._spreek_slot = asyncio.Lock()
         self._vrij_vanaf = 0.0
 
@@ -227,6 +227,7 @@ class Motor:
             self._opgestaan.clear()
             self._overgeslagen.clear()
             self._thuiskomsten.clear()
+            self._te_begroeten.clear()
 
     def _alarm_staat(self) -> str | None:
         alarm = self.opties.get(CONF_ALARM)
@@ -257,7 +258,9 @@ class Motor:
         for naam in [n for n, w in self._wacht.items() if w["tot"] < nu]:
             _LOGGER.debug("Ochtend: wachten op %s verlopen", naam)
             del self._wacht[naam]
-        self._deur_wacht = [w for w in self._deur_wacht if w["tot"] >= nu]
+        if self._te_begroeten and self._thuismoment(nu) is None:
+            _LOGGER.debug("Geen middag of avond meer: niemand meer te begroeten na thuiskomst")
+            self._te_begroeten.clear()
 
     # ------------------------------------------------------------------
     # Ochtend
@@ -305,6 +308,7 @@ class Motor:
         for _, naam in wachtenden:
             if persoon := self.persoon_bij_naam(naam):
                 self._na_beweging(persoon, nu)
+        self._binnengekomen(nu)
 
     @callback
     def _na_beweging(self, persoon: Persoon, nu: datetime) -> None:
@@ -327,7 +331,6 @@ class Motor:
             return
         nu = dt_util.now()
         if nieuw.state == "disarmed" and oud.state in UITGESCHAKELD_VANAF:
-            self._laatst_uitgeschakeld = nu
             self.uitgeschakeld(str(nieuw.attributes.get("changed_by") or ""), nu)
         elif nieuw.state == "armed_home" and oud.state in ("disarmed", "arming", "pending"):
             self.naar_bed(nu)
@@ -361,21 +364,24 @@ class Motor:
             if persoon:
                 self._start(moment, [persoon], nu, "alarm uit met de eigen code")
             elif systeem:
-                if thuis := self._net_thuis(nu):
-                    self._wacht_op_deur(moment, thuis, nu)
+                if thuis := self._net_thuis(moment, nu):
+                    self._wacht_op_binnenkomst(moment, thuis, nu)
                 else:
                     _LOGGER.info("Alarm uit via de telefoon, maar niemand is net thuisgekomen")
             else:
                 self._start_gast(moment, code, nu)
             return
 
-    def _net_thuis(self, nu: datetime) -> Persoon | None:
+    def _net_thuis(self, moment: str, nu: datetime) -> Persoon | None:
+        """Wie het eerst thuiskwam en nog niet begroet is (komen jullie samen, dan de eerste)."""
+        dag = self.dag_van(moment, nu)
         kandidaten = []
         for p in self.personen:
             staat = self.hass.states.get(p.persoon) if p.persoon else None
-            if staat and staat.state == "home" and nu - staat.last_changed <= THUIS_RECENT:
-                kandidaten.append((staat.last_changed, p))
-        return max(kandidaten, key=lambda x: x[0])[1] if kandidaten else None
+            if not p.kind and staat and staat.state == "home" and nu - staat.last_changed <= THUIS_RECENT:
+                if not self.opslag.al_begroet(dag, moment, p.naam):
+                    kandidaten.append((staat.last_changed, p))
+        return min(kandidaten, key=lambda x: x[0])[1] if kandidaten else None
 
     # ------------------------------------------------------------------
     # Thuiskomen
@@ -394,6 +400,8 @@ class Motor:
             return
         if oud.state not in ("home", "not_home", "unknown", "unavailable"):
             self._plek_verlaten(persoon, oud.state, oud.last_changed, nu)
+        if nieuw.state != "home" and self._te_begroeten.pop(persoon.naam, None):
+            _LOGGER.info("%s is weer weg: geen begroeting meer voor de vorige thuiskomst", persoon.naam)
         if nieuw.state == "home" and oud.state not in ("home", "unknown", "unavailable"):
             self.thuisgekomen(persoon, nu)
 
@@ -410,16 +418,12 @@ class Motor:
     def thuisgekomen(self, persoon: Persoon, nu: datetime) -> None:
         if not self.actief():
             return
-        moment = next((m for m in ("middag", "avond") if self.in_moment(m, nu)), None)
+        if persoon.kind:
+            return  # een kind wordt alleen begroet als het zelf het alarm uitzet met de eigen code
+        moment = self._thuismoment(nu)
         if moment is None:
             return
-        if self._alarm_staat() in UITGESCHAKELD_VANAF:
-            return  # het alarm staat aan: de begroeting komt bij het uitzetten
-        if self._laatst_uitgeschakeld and nu - self._laatst_uitgeschakeld < NA_UITSCHAKELEN:
-            return  # net via de telefoon uitgezet: dat pad regelt het al
         self._nieuwe_dag(nu)
-        if self.opslag.al_begroet(self.dag_van(moment, nu), moment, persoon.naam):
-            return
         samen = timedelta(minutes=self.moment_opties(moment)[CONF_SAMEN_MINUTEN])
         for naam, tijd in self._thuiskomsten.items():
             if naam != persoon.naam and timedelta(0) <= nu - tijd < samen:
@@ -427,27 +431,66 @@ class Motor:
                 self._thuiskomsten[persoon.naam] = nu
                 return
         self._thuiskomsten[persoon.naam] = nu
-        self._wacht_op_deur(moment, persoon, nu)
+        if self._alarm_staat() in UITGESCHAKELD_VANAF:
+            return  # het alarm staat aan: de begroeting komt bij het uitzetten
+        self._wacht_op_binnenkomst(moment, persoon, nu)
+
+    def _thuismoment(self, nu: datetime) -> str | None:
+        return next((m for m in THUISKOMST_MOMENTEN if self.in_moment(m, nu)), None)
+
+    def _scherp_tot(self, moment: str, nu: datetime) -> datetime:
+        return nu + timedelta(minutes=float(self.moment_opties(moment)[CONF_SCHERP_MINUTEN]))
 
     @callback
-    def _wacht_op_deur(self, moment: str, persoon: Persoon, nu: datetime) -> None:
-        if not self.opties.get(CONF_DEUREN):
+    def _wacht_op_binnenkomst(self, moment: str, persoon: Persoon, nu: datetime) -> None:
+        """Thuis, nog niet begroet. Een deur zet de begroeting op scherp, beweging binnen start hem."""
+        if self.opslag.al_begroet(self.dag_van(moment, nu), moment, persoon.naam):
+            return
+        deuren, pir = self.opties.get(CONF_DEUREN), self.opties.get(CONF_PIR)
+        if not deuren and not pir:
             self._start(moment, [persoon], nu, "thuisgekomen", DEUR_VERTRAGING)
             return
-        minuten = self.moment_opties(moment)[CONF_DEUR_MINUTEN]
-        self._deur_wacht.append({"persoon": persoon, "moment": moment, "tot": nu + timedelta(minutes=minuten)})
-        _LOGGER.info("%s is thuis, wacht tot er een deur opengaat", persoon.naam)
+        if persoon.naam in self._te_begroeten:
+            return
+        # Zonder deursensoren zet de thuiskomst zelf de begroeting op scherp.
+        scherp = None if deuren else self._scherp_tot(moment, nu)
+        self._te_begroeten[persoon.naam] = {"persoon": persoon, "sinds": nu, "scherp": scherp}
+        _LOGGER.info("%s is thuis, wacht tot er een deur opengaat en er binnen beweging is", persoon.naam)
 
     @callback
     def _bij_deur(self, event: Event[EventStateChangedData]) -> None:
         nieuw = event.data["new_state"]
-        if nieuw is None or nieuw.state != "on":
+        if nieuw is None or nieuw.state != "on" or not self._te_begroeten:
             return
         nu = dt_util.now()
-        self._deur_wacht = [w for w in self._deur_wacht if w["tot"] >= nu]
-        if self._deur_wacht:
-            wacht = self._deur_wacht.pop(0)
-            self._start(wacht["moment"], [wacht["persoon"]], nu, "deur open na thuiskomst", DEUR_VERTRAGING)
+        moment = self._thuismoment(nu)
+        if moment is None:
+            self._te_begroeten.clear()
+            return
+        if not self.opties.get(CONF_PIR):
+            # Geen bewegingssensor: de deur start de begroeting van wie het eerst thuis was.
+            naam = min(self._te_begroeten, key=lambda n: self._te_begroeten[n]["sinds"])
+            wacht = self._te_begroeten.pop(naam)
+            self._start(moment, [wacht["persoon"]], nu, "deur open na thuiskomst", DEUR_VERTRAGING)
+            return
+        tot = self._scherp_tot(moment, nu)
+        for naam, wacht in self._te_begroeten.items():
+            wacht["scherp"] = tot
+            _LOGGER.info("Deur open: begroeting van %s op scherp tot %s", naam, tot.strftime("%H:%M"))
+
+    @callback
+    def _binnengekomen(self, nu: datetime) -> None:
+        """Beweging in de woonkamer of keuken: begroet wie thuisgekomen is en net door een deur kwam."""
+        scherp = [w for w in self._te_begroeten.values() if w["scherp"] and w["scherp"] >= nu]
+        if not scherp:
+            return
+        moment = self._thuismoment(nu)
+        if moment is None:
+            return
+        wacht = min(scherp, key=lambda w: w["sinds"])
+        persoon = wacht["persoon"]
+        del self._te_begroeten[persoon.naam]
+        self._start(moment, [persoon], nu, "binnen na thuiskomst")
 
     # ------------------------------------------------------------------
     # Nacht
@@ -477,6 +520,8 @@ class Motor:
             return
         for p in personen:
             self.opslag.markeer_begroet(dag, moment, p.naam)
+            if moment in THUISKOMST_MOMENTEN:
+                self._te_begroeten.pop(p.naam, None)
         wie = self.wie_voor(personen)
         self.entry.async_create_background_task(
             self.hass, self._begroet(moment, wie, reden, vertraging), f"{moment} {wie.naam}"

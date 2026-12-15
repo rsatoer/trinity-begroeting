@@ -49,7 +49,7 @@ Kom je thuis van een plek waar je lang genoeg was, dan vraagt Trinity daar perso
 | Moment | Wanneer |
 | --- | --- |
 | Ochtend | Telefoon van de lader, dan beweging, dan (staat het alarm aan) alarm uit op de tablet. Wie binnen een paar minuten na een ander opstaat, wordt niet begroet. |
-| Middag en avond | Alarm uit met een eigen code. Of thuiskomen via de telefoon, zodra er een deur opengaat. |
+| Middag en avond | Alarm uit met een eigen code: meteen. Of thuiskomen via de telefoon: een deur zet de begroeting 5 minuten op scherp, beweging in de woonkamer of keuken start hem. Geen beweging op tijd? Dan probeert de volgende deur het opnieuw, tot het einde van de avond. Een kind wordt alleen begroet als het zelf het alarm uitzet met de eigen code. |
 | Nacht | Het alarm gaat op Thuis: wie dan de telefoon aan de lader heeft, krijgt de nachtwens. |
 
 Per persoon hooguit één begroeting per moment per dag. Speelt de gekozen speaker muziek, dan vervalt de
