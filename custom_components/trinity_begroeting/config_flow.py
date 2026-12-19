@@ -169,7 +169,6 @@ def schema_moment(moment: str) -> vol.Schema:
         vol.Required(CONF_VAN): TimeSelector(),
         vol.Required(CONF_TOT): TimeSelector(),
         vol.Required(CONF_DAGEN): DAGEN_KIEZER,
-        vol.Optional(CONF_SPEAKER): _entity("media_player"),
         vol.Required(CONF_MUZIEK_ANNULEREN): BooleanSelector(),
         vol.Optional(CONF_MUZIEKSPELER): _entity("media_player"),
         vol.Required(CONF_LUISTEREN): LUISTEREN_KIEZER,
@@ -317,7 +316,10 @@ class BegroetingOpties(OptionsFlow):
     def _moment(self, moment: str, invoer: dict[str, Any] | None) -> ConfigFlowResult:
         huidig = dict(self.config_entry.options)
         if invoer is not None:
-            huidig[moment] = invoer
+            # De speaker kies je nu aan het einde van de lijn in het paneel; een oude keuze blijft bewaard
+            # voor de eindes waar (nog) niets is gekozen.
+            oud = huidig.get(moment) or {}
+            huidig[moment] = {**invoer, **({CONF_SPEAKER: oud[CONF_SPEAKER]} if oud.get(CONF_SPEAKER) else {})}
             return self._bewaar(huidig, moment)
         waarden = aanvullen({**STANDAARD_MOMENTEN[moment], **(huidig.get(moment) or {})}, self._voorstel(moment))
         return self.async_show_form(

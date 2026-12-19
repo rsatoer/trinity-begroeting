@@ -31,11 +31,22 @@ def _kort(tekst: str) -> str:
     return tekst[: MAX_TEKST - 1].rsplit("\n", 1)[0]
 
 
-def speelt_muziek(hass: HomeAssistant, moment_opties: dict[str, Any]) -> str | None:
+def speaker_voor(moment_opties: dict[str, Any], einde: str | None) -> str | None:
+    """Waar Trinity spreekt: een media_player, of None voor de wandtablet.
+
+    Het einde van de route beslist ("tablet" of een media_player). Zonder keuze daar telt wat eerder bij het
+    moment was ingesteld (leeg = wandtablet).
+    """
+    if einde is not None:
+        return None if einde in ("", "tablet") else einde
+    return moment_opties.get(CONF_SPEAKER) or None
+
+
+def speelt_muziek(hass: HomeAssistant, moment_opties: dict[str, Any], speaker: str | None = None) -> str | None:
     """De speler die muziek speelt, als de begroeting daarom moet vervallen. Anders None."""
     if not moment_opties.get(CONF_MUZIEK_ANNULEREN, True):
         return None
-    speler = moment_opties.get(CONF_MUZIEKSPELER) or moment_opties.get(CONF_SPEAKER)
+    speler = speaker or moment_opties.get(CONF_MUZIEKSPELER)
     if not speler:
         return None
     staat = hass.states.get(speler)
@@ -47,13 +58,12 @@ def speelt_muziek(hass: HomeAssistant, moment_opties: dict[str, Any]) -> str | N
 async def spreek(
     hass: HomeAssistant,
     opties: dict[str, Any],
-    moment_opties: dict[str, Any],
+    speaker: str | None,
     tekst: str,
     reserve: str,
     luisteren: bool,
 ) -> str:
-    """Laat Trinity de begroeting uitspreken. Geeft terug hoe het ging, in gewone taal."""
-    speaker = moment_opties.get(CONF_SPEAKER)
+    """Laat Trinity de begroeting uitspreken (speaker None = de wandtablet). Geeft terug hoe het ging."""
     if not speaker:
         tablet = opties.get(CONF_TABLET)
         if not tablet:

@@ -11,8 +11,20 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
-from .const import DOMAIN, STANDAARD_MOMENTEN
-from .sterrenbeelden import BRONNEN, KEUZES, MOMENTEN, ONDERWERPEN, PLANEET_NAMEN, STERREN, GROET, controleer
+from homeassistant.helpers import device_registry as dr
+
+from .const import CONF_TABLET, DOMAIN, STANDAARD_MOMENTEN
+from .sterrenbeelden import (
+    STER_UITERLIJK,
+    BRONNEN,
+    KEUZES,
+    MOMENTEN,
+    ONDERWERPEN,
+    PLANEET_NAMEN,
+    STERREN,
+    GROET,
+    controleer,
+)
 from .logboek import als_tekst
 from .logboek import kop as logboek_kop
 
@@ -30,6 +42,10 @@ WEERGAVE_STANDAARD = {
     "twinkel": True,
     "draai": True,
     "route": True,
+    "planeten": True,
+    "fonkel": True,
+    "einde": True,
+    "bezoekers": True,
     "rm": True,
     "snelheid": "rustig",
 }
@@ -73,7 +89,7 @@ def _versie() -> str:
 
 async def async_registreer_statisch(hass: HomeAssistant) -> None:
     """Het JavaScript van het paneel serveren en de websocket-opdrachten registreren (één keer)."""
-    for opdracht in (ws_lees, ws_bewaar, ws_proef, ws_herstel, ws_weergave, ws_logboek):
+    for opdracht in (ws_lees, ws_bewaar, ws_proef, ws_herstel, ws_weergave, ws_logboek, ws_eigen, ws_tablet):
         websocket_api.async_register_command(hass, opdracht)
     if hass.http is None:
         return
@@ -118,6 +134,29 @@ def _gegevens(hass: HomeAssistant):
     return None
 
 
+def _speakers(hass: HomeAssistant) -> list[dict[str, str]]:
+    uit = [
+        {"entity_id": s.entity_id, "naam": str(s.attributes.get("friendly_name") or s.entity_id)}
+        for s in hass.states.async_all("media_player")
+    ]
+    return sorted(uit, key=lambda s: s["naam"].lower())
+
+
+def _tablets(hass: HomeAssistant) -> list[dict[str, str]]:
+    """De Trinity-tablets (apparaten van de integratie Trinity)."""
+    ids = {e.entry_id for e in hass.config_entries.async_entries("trinity")}
+    if not ids:
+        return []
+    return sorted(
+        (
+            {"id": d.id, "naam": d.name_by_user or d.name or d.id}
+            for d in dr.async_get(hass).devices.values()
+            if d.config_entries & ids
+        ),
+        key=lambda t: t["naam"].lower(),
+    )
+
+
 def _weergave(gegevens) -> dict[str, Any]:
     return {**WEERGAVE_STANDAARD, **gegevens.opslag.data.get("weergave", {})}
 
@@ -139,6 +178,10 @@ async def ws_lees(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
             "momenten": {m: {**STANDAARD_MOMENTEN[m], **(motor.opties.get(m) or {})} for m in MOMENTEN},
             "personen": [{"naam": p.naam, "kind": p.kind} for p in motor.personen],
             "weergave": _weergave(gegevens),
+            "speakers": _speakers(hass),
+            "tablets": _tablets(hass),
+            "tablet": motor.opties.get(CONF_TABLET),
+            "eigen": gegevens.opslag.data.get("eigen", []),
             "sjablonen": {
                 "sterren": {k: {**v} for k, v in STERREN.items()},
                 "groet": GROET,
@@ -146,6 +189,7 @@ async def ws_lees(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
                 "nevels": {k: NEVELS[k] for k in KEUZES},
                 "velden": VELDEN,
                 "onderwerpen": list(ONDERWERPEN),
+                "uiterlijk": STER_UITERLIJK,
             },
         },
     )
@@ -180,6 +224,7 @@ async def ws_bewaar(hass: HomeAssistant, connection: websocket_api.ActiveConnect
         vol.Required("persoon"): str,
         vol.Optional("spreken", default=False): bool,
         vol.Optional("sterrenbeeld"): dict,
+        vol.Optional("speaker"): vol.Any(None, str),
     }
 )
 @websocket_api.require_admin
@@ -193,7 +238,9 @@ async def ws_proef(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
     if sb is not None and (fouten := controleer(sb)):
         connection.send_result(msg["id"], {"fouten": fouten})
         return
-    uitkomst = await gegevens.motor.proef(msg["moment"], msg["persoon"], msg["spreken"], sterrenbeeld=sb)
+    uitkomst = await gegevens.motor.proef(
+        msg["moment"], msg["persoon"], msg["spreken"], sterrenbeeld=sb, speaker=msg.get("speaker") or None
+    )
     connection.send_result(msg["id"], uitkomst)
 
 
@@ -250,3 +297,46 @@ async def ws_logboek(hass: HomeAssistant, connection: websocket_api.ActiveConnec
             "tekst": als_tekst(k, regels, dag, persoon),
         },
     )
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/eigen", vol.Required("eigen"): list})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_eigen(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """De eigen sterren en planeten bewaren (de lijst links onder Eigen)."""
+    gegevens = _gegevens(hass)
+    if gegevens is None:
+        connection.send_error(msg["id"], "niet_geladen", "Trinity Begroeting is niet geladen.")
+        return
+    eigen = [e for e in msg["eigen"] if isinstance(e, dict) and e.get("soort") in ("ster", "planeet")]
+    # Controleren met dezelfde regels als een sterrenbeeld.
+    proef = {
+        "lichamen": {
+            "zon": {"soort": "zon"},
+            "einde": {"soort": "satelliet"},
+            **{f"e{i}": {k: v for k, v in e.items() if k not in ("x", "y")} for i, e in enumerate(eigen)},
+        },
+        "lijnen": [],
+    }
+    if fouten := controleer(proef):
+        connection.send_result(msg["id"], {"bewaard": False, "fouten": fouten})
+        return
+    await gegevens.opslag.zet_eigen(eigen)
+    connection.send_result(msg["id"], {"bewaard": True, "eigen": eigen})
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/tablet", vol.Required("tablet"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_tablet(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """De wandtablet kiezen vanuit het paneel (hetzelfde als Configure › General › Wall tablet)."""
+    gegevens = _gegevens(hass)
+    if gegevens is None:
+        connection.send_error(msg["id"], "niet_geladen", "Trinity Begroeting is niet geladen.")
+        return
+    if msg["tablet"] not in {t["id"] for t in _tablets(hass)}:
+        connection.send_error(msg["id"], "onbekend", "Dat is geen Trinity-tablet.")
+        return
+    entry = gegevens.motor.entry
+    connection.send_result(msg["id"], {"tablet": msg["tablet"]})
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_TABLET: msg["tablet"]})

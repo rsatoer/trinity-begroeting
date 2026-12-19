@@ -51,7 +51,6 @@ from .const import (
     CONF_PIR_MINUTEN,
     CONF_SAMEN_MINUTEN,
     CONF_SCHERP_MINUTEN,
-    CONF_SPEAKER,
     CONF_TOT,
     CONF_TWEEDE_MINUTEN,
     CONF_VAN,
@@ -67,7 +66,7 @@ from .logboek import BEGROET, FOUT, GEBEURTENIS, OVERGESLAGEN, WACHT, Logboek
 from .opdracht import Opdracht, Opdrachtmaker, Wie
 from .opslag import Opslag
 from .planeten import Planeten, zone_id_voor
-from .spreken import speelt_muziek, spreek
+from .spreken import speaker_voor, speelt_muziek, spreek
 from .sterrenbeelden import DAGEN, PersoonInfo
 from .telefoon import aan_lader, laadsensoren
 
@@ -774,11 +773,12 @@ class Motor:
             await asyncio.sleep(vertraging)
         nu = dt_util.now()
         mo = self.moment_opties(moment)
-        if speler := speelt_muziek(self.hass, mo):
-            self._klaar(moment, wie, reden, f"overgeslagen: er speelt muziek op {speler}", None)
-            return
         zone, labels = await self._herkomst(wie.naam, nu)
         opdracht = await self.maker.maak(moment, wie, nu, herkomst=zone, labels=labels)
+        speaker = speaker_voor(mo, opdracht.speaker)
+        if speler := speelt_muziek(self.hass, mo, speaker):
+            self._klaar(moment, wie, reden, f"overgeslagen: er speelt muziek op {speler}", opdracht)
+            return
         luisteren = (
             mo.get(CONF_LUISTEREN) == LUISTEREN_BIJ_VRAAG
             and opdracht.luisteren_bij_vraag
@@ -792,11 +792,11 @@ class Motor:
                 )
                 await asyncio.sleep(wachten)
             try:
-                uitkomst = await spreek(self.hass, self.opties, mo, opdracht.tekst, opdracht.reserve, luisteren)
+                uitkomst = await spreek(self.hass, self.opties, speaker, opdracht.tekst, opdracht.reserve, luisteren)
             except Exception as fout:  # noqa: BLE001 - laten zien in de sensor, niet crashen
                 _LOGGER.warning("Begroeting voor %s lukte niet: %s", wie.naam, fout)
                 uitkomst = f"fout: {fout}"
-            if not mo.get(CONF_SPEAKER):
+            if not speaker:
                 self._vrij_vanaf = time.monotonic() + WACHT_NA_TABLET
         self._klaar(moment, wie, reden, uitkomst, opdracht)
 
@@ -830,8 +830,14 @@ class Motor:
     # ------------------------------------------------------------------
 
     async def proef(
-        self, moment: str, naam: str, spreken: bool, sterrenbeeld: dict[str, Any] | None = None
+        self,
+        moment: str,
+        naam: str,
+        spreken: bool,
+        sterrenbeeld: dict[str, Any] | None = None,
+        speaker: str | None = None,
     ) -> dict[str, Any]:
+        """Een proef. speaker: None = zoals het einde van de route, "tablet" of een media_player."""
         nu = dt_util.now()
         # "Robert en Salina" proeft de nachtwens voor twee.
         gevonden = [self.persoon_bij_naam(deel.strip()) for deel in naam.split(" en ")]
@@ -844,12 +850,15 @@ class Motor:
             and opdracht.luisteren_bij_vraag
             and not opdracht.geen_luisteren
         )
+        doel = speaker_voor(mo, speaker if speaker else opdracht.speaker)
+        if doel:
+            luisteren = False  # alleen de wandtablet kan luisteren
         uitkomst = "niet uitgesproken (proef)"
         if spreken:
-            if speler := speelt_muziek(self.hass, mo):
+            if speler := speelt_muziek(self.hass, mo, doel):
                 uitkomst = f"overgeslagen: er speelt muziek op {speler}"
             else:
-                uitkomst = await spreek(self.hass, self.opties, mo, opdracht.tekst, opdracht.reserve, luisteren)
+                uitkomst = await spreek(self.hass, self.opties, doel, opdracht.tekst, opdracht.reserve, luisteren)
         return {
             "moment": moment,
             "persoon": wie.naam,
@@ -857,6 +866,6 @@ class Motor:
             "opdracht": opdracht.tekst,
             "reserve": opdracht.reserve,
             "luisteren": luisteren,
-            "speaker": mo.get(CONF_SPEAKER) or "wandtablet",
+            "speaker": doel or "wandtablet",
             "uitkomst": uitkomst,
         }

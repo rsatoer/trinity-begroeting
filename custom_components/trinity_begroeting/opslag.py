@@ -31,6 +31,7 @@ class Opslag:
         self.data.setdefault("herkomst", {})
         self.data.setdefault("opties", {})
         self.data.setdefault("weergave", {})
+        self.data.setdefault("eigen", [])
         # Basisvoorbeelden die nog niet met de hand zijn aangepast, volgen de personen in de instellingen.
         for moment, sb in alle_standaard(personen).items():
             if not self.data["aangepast"].get(moment) or moment not in self.data["sterrenbeelden"]:
@@ -96,6 +97,11 @@ class Opslag:
         return self.data["herkomst"].get(naam.lower())
 
     # De laatst gekozen optie per ster (om niet twee keer hetzelfde idee te geven)
+
+    async def zet_eigen(self, eigen: list[dict[str, Any]]) -> None:
+        """De eigen sterren en planeten in de lijst links in het paneel."""
+        self.data["eigen"] = eigen
+        await self.bewaar()
 
     def vorige_optie(self, sleutel: str) -> int | None:
         return self.data["opties"].get(sleutel)

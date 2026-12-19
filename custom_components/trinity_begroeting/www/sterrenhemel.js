@@ -11,7 +11,7 @@ const SOORTNAAM = {
   nevel: "Nevel · keuze",
   planeet: "Planeet · gegevens",
   ster: "Ster · wat Trinity zegt",
-  satelliet: "Satelliet · einde",
+  satelliet: "Einde · waar Trinity spreekt",
 };
 const PLANEETKLEUR = {
   weer: ["#CDEBFF", "#4E8FE0", "#0E2A66", "190,220,255"],
@@ -78,6 +78,150 @@ function stelsel() {
   return html;
 }
 
+// ------------------------------------------------------------------ vormen
+
+const STERKLEUR = {
+  wit: ["#FFFFFF", "190,225,255"],
+  blauw: ["#D8ECFF", "120,180,255"],
+  geel: ["#FFF3CC", "255,200,100"],
+  rood: ["#FFD6CC", "255,120,100"],
+  groen: ["#DDFFF0", "110,230,170"],
+  paars: ["#EFE3FF", "180,140,255"],
+};
+const KLEURNAAM = { wit: "Wit", blauw: "Blauw", geel: "Geel", rood: "Rood", groen: "Groen", paars: "Paars" };
+const PLANEETVORM = { weer: "banden", zon: "ring", verbruik: "maantje", herkomst: "maantjes", planten: "wolken", sensoren: "kraters", meldingen: "stippen" };
+const VORMNAAM_PLANEET = { banden: "Wolkenbanden", ring: "Ring", maantje: "Met maantje", maantjes: "Twee maantjes", wolken: "Wolken en land", kraters: "Kraters", stippen: "Stippenring" };
+const VORMNAAM_STER = { fonkel: "Fonkelster", straal: "Stralende ster", pulsar: "Pulsar (stelt een vraag)", komeet: "Komeet", hoop: "Sterrenhoop" };
+const EINDENAAM = { zwart_gat: "Zwart gat", supernova: "Supernova" };
+const VERGELIJKING = { is: "is", niet: "is niet", boven: "hoger dan", onder: "lager dan" };
+
+const slug = (t) => {
+  let u = String(t ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "");
+  if (!u || /^\d/.test(u)) u = "p_" + u;
+  return u;
+};
+const veiligId = (t) => String(t).replace(/[^A-Za-z0-9_-]/g, "_");
+
+const vormSter = (l) =>
+  l.vorm || (l.naam === "Groet" ? "straal" : l.vraag ? "pulsar" : /grap|vrolijk|idee/i.test(l.naam || "") ? "komeet" : "fonkel");
+const kleurSter = (l) => STERKLEUR[l.kleur] || STERKLEUR[vormSter(l) === "straal" ? "geel" : "wit"];
+const vormPlaneet = (l) => l.vorm || (l.bron === "eigen" ? "ring" : PLANEETVORM[l.bron] || "ring");
+const kleurPlaneet = (l) => {
+  if (l.bron === "eigen" || l.kleur) {
+    const eigen = { wit: ["#F2F6FF", "#9DB3DA", "#2E3B5C", "220,230,255"], blauw: PLANEETKLEUR.weer, geel: PLANEETKLEUR.zon, rood: PLANEETKLEUR.sensoren, groen: PLANEETKLEUR.verbruik, paars: PLANEETKLEUR.herkomst };
+    return eigen[l.kleur || "paars"] || PLANEETKLEUR.herkomst;
+  }
+  return PLANEETKLEUR[l.bron] || PLANEETKLEUR.weer;
+};
+
+function svgPlaneet(uid, l) {
+  const k = kleurPlaneet(l), v = vormPlaneet(l);
+  const g = `pg-${uid}`, s = `ps-${uid}`, c = `pc-${uid}`;
+  const golf = (y, d, kl) => `<path d="M-32 ${y} q7.5 -${d} 15 0 t15 0 t15 0 t15 0 t15 0 t15 0 t15 0 t15 0" stroke="${kl}" stroke-width="3.2" fill="none"/>`;
+  let achter = "", binnen = "", voor = "";
+  if (v === "banden") {
+    binnen = `<g class="schuif">${golf(17, 2.5, "rgba(255,255,255,.28)")}${golf(24, 2, "rgba(0,20,60,.28)")}${golf(31, 3, "rgba(255,255,255,.22)")}${golf(38, 2, "rgba(0,20,60,.25)")}</g><ellipse cx="33" cy="33" rx="4.2" ry="2.4" fill="rgba(255,255,255,.55)"/>`;
+  } else if (v === "ring") {
+    const ring = (boog) => `<path d="M1 28 A27 7.5 0 0 ${boog} 55 28" fill="none" stroke="rgba(${k[3]},.75)" stroke-width="2.6"/><path d="M5 28 A23 6 0 0 ${boog} 51 28" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1"/>`;
+    achter = `<g class="kantel">${ring(1)}</g>`;
+    voor = `<g class="kantel">${ring(0)}</g>`;
+    binnen = `<g class="schuif">${golf(22, 1.5, "rgba(255,255,255,.18)")}${golf(34, 1.5, "rgba(0,0,0,.15)")}</g>`;
+  } else if (v === "maantje" || v === "maantjes") {
+    voor = `<g class="baan" style="animation-duration:9s"><circle cx="55" cy="28" r="3.6" fill="#E8EEF8"/><circle cx="54" cy="27" r="1" fill="#B9C4D8"/></g>`;
+    if (v === "maantjes") voor += `<g class="baan" style="animation-duration:15s;animation-direction:reverse"><circle cx="28" cy="-1" r="2.6" fill="#F6E7C8"/></g>`;
+    binnen = `<g class="schuif">${golf(25, 2, "rgba(255,255,255,.16)")}</g>`;
+  } else if (v === "wolken") {
+    binnen = `<g class="schuif-l"><path d="M6 22 q6 -6 12 -2 t10 4 q-4 8 -12 6 t-10 -8z M24 34 q8 -4 14 2 t6 8 q-10 4 -16 0z M44 22 q6 -6 12 -2 t10 4 q-4 8 -12 6 t-10 -8z M62 34 q8 -4 14 2 t6 8 q-10 4 -16 0z" fill="rgba(20,70,20,.45)"/></g><g class="schuif">${golf(19, 3, "rgba(255,255,255,.55)")}${golf(36, 2.5, "rgba(255,255,255,.4)")}</g>`;
+  } else if (v === "kraters") {
+    const krater = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="rgba(0,0,0,.22)"/><circle cx="${x - r * 0.25}" cy="${y - r * 0.25}" r="${r * 0.7}" fill="rgba(255,255,255,.08)"/>`;
+    const set = (dx) => krater(16 + dx, 22, 4) + krater(30 + dx, 34, 5.5) + krater(36 + dx, 18, 2.8) + krater(22 + dx, 40, 2.4) + krater(44 + dx, 30, 3);
+    binnen = `<g class="schuif-l">${set(0)}${set(38)}</g>`;
+  } else if (v === "stippen") {
+    const stippen = Array.from({ length: 14 }, (_, i) => {
+      const a = (i / 14) * Math.PI * 2;
+      return `<circle cx="${(28 + 25 * Math.cos(a)).toFixed(1)}" cy="${(28 + 25 * Math.sin(a)).toFixed(1)}" r="${i % 3 ? 1.3 : 2}" fill="rgba(${k[3]},.9)"/>`;
+    }).join("");
+    voor = `<g class="baan" style="animation-duration:24s">${stippen}</g>`;
+    binnen = `<g class="schuif">${golf(28, 2, "rgba(255,255,255,.2)")}</g>`;
+  }
+  return `<svg class="pl" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true">
+    <defs>
+      <radialGradient id="${g}" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="${k[0]}"/><stop offset=".52" stop-color="${k[1]}"/><stop offset=".95" stop-color="${k[2]}"/></radialGradient>
+      <radialGradient id="${s}" cx="30%" cy="28%" r="80%"><stop offset=".55" stop-color="rgba(0,0,0,0)"/><stop offset="1" stop-color="rgba(0,0,10,.55)"/></radialGradient>
+      <clipPath id="${c}"><circle cx="28" cy="28" r="19"/></clipPath>
+    </defs>
+    <circle cx="28" cy="28" r="25" fill="rgba(${k[3]},.10)"/>
+    ${achter}
+    <circle cx="28" cy="28" r="19" fill="url(#${g})"/>
+    <g clip-path="url(#${c})">${binnen}</g>
+    <circle cx="28" cy="28" r="19" fill="url(#${s})"/>
+    ${voor}
+  </svg>`;
+}
+
+function svgSter(uid, l) {
+  const v = vormSter(l), [kern, gloed] = kleurSter(l);
+  const schijn = `filter:drop-shadow(0 0 4px rgba(${gloed},.95)) drop-shadow(0 0 12px rgba(${gloed},.45))`;
+  if (v === "straal") {
+    return `<svg class="st straal" width="48" height="48" viewBox="-24 -24 48 48" style="${schijn}" aria-hidden="true">
+      <g class="stralen"><path d="M0-23 L1.3-1.3 L23 0 L1.3 1.3 L0 23 L-1.3 1.3 L-23 0 L-1.3-1.3Z" fill="${kern}"/><path d="M-11-11 L0.9-0.9 L11 11 L-0.9 0.9Z M11-11 L0.9 0.9 L-11 11 L-0.9-0.9Z" fill="${kern}" opacity=".75"/></g>
+      <circle r="5.2" fill="#fff"/><circle r="8" fill="rgba(${gloed},.25)"/></svg>`;
+  }
+  if (v === "pulsar") {
+    return `<svg class="st pulsar" width="44" height="44" viewBox="-22 -22 44 44" style="${schijn}" aria-hidden="true">
+      <g class="stralen"><path d="M0-21 L2.2 0 L0 21 L-2.2 0Z" fill="rgba(${gloed},.75)"/></g>
+      <circle class="golf" r="7" fill="none" stroke="rgba(${gloed},.8)" stroke-width="1.2"/>
+      <circle r="4" fill="#fff"/></svg>`;
+  }
+  if (v === "komeet") {
+    return `<svg class="st komeet" width="56" height="32" viewBox="-40 -16 56 32" style="${schijn}" aria-hidden="true">
+      <defs><linearGradient id="kg-${uid}" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="rgba(${gloed},.9)"/><stop offset="1" stop-color="rgba(${gloed},0)"/></linearGradient></defs>
+      <path class="staart" d="M6 -3.5 Q-14 -8 -38 -13 Q-16 -2 6 3.5Z" fill="url(#kg-${uid})"/>
+      <circle cx="8" r="4.6" fill="${kern}"/><circle cx="8" r="2.4" fill="#fff"/></svg>`;
+  }
+  if (v === "hoop") {
+    const punten = [[0, 0, 2.6], [-8, -5, 1.8], [7, -6, 2], [-5, 7, 1.7], [8, 5, 1.9], [1, -11, 1.4], [-11, 2, 1.3]];
+    return `<svg class="st hoop" width="36" height="36" viewBox="-18 -18 36 36" style="${schijn}" aria-hidden="true">
+      ${punten.map(([x, y, r], i) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${i ? kern : "#fff"}" style="animation-delay:${(i * 0.37).toFixed(2)}s"/>`).join("")}</svg>`;
+  }
+  return `<svg class="st fonkel" width="32" height="32" viewBox="-16 -16 32 32" style="${schijn}" aria-hidden="true">
+    <g class="stralen"><path d="M0-14 L1.1-1.1 L14 0 L1.1 1.1 L0 14 L-1.1 1.1 L-14 0 L-1.1-1.1Z" fill="${kern}"/></g>
+    <circle r="3.4" fill="#fff"/></svg>`;
+}
+
+function svgEinde(uid, l) {
+  if (l.vorm === "supernova") {
+    const spaken = Array.from({ length: 8 }, (_, i) => {
+      const a = (i / 8) * Math.PI * 2, r = i % 2 ? 15 : 24;
+      return `<line x1="0" y1="0" x2="${(r * Math.cos(a)).toFixed(1)}" y2="${(r * Math.sin(a)).toFixed(1)}" stroke="rgba(255,235,200,.8)" stroke-width="${i % 2 ? 0.8 : 1.2}"/>`;
+    }).join("");
+    return `<svg class="ei supernova" width="64" height="64" viewBox="-32 -32 64 64" aria-hidden="true">
+      <defs><radialGradient id="sn-${uid}"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".25" stop-color="#FFE6B0"/><stop offset=".6" stop-color="rgba(255,120,80,.35)"/><stop offset="1" stop-color="rgba(160,80,255,0)"/></radialGradient></defs>
+      <circle r="28" fill="url(#sn-${uid})"/>
+      <g class="spaken">${spaken}</g>
+      <circle class="golf" r="10" fill="none" stroke="#FFD27A" stroke-width="1.4"/>
+      <circle class="golf" r="10" fill="none" stroke="#FF9AC8" stroke-width="1" style="animation-delay:1.3s"/>
+      <circle r="6" fill="#fff"/></svg>`;
+  }
+  const boog = (b) => `<path d="M-31 0 A31 9 0 0 ${b} 31 0" fill="none" stroke="url(#zg-${uid})" stroke-width="${b ? 5 : 6}"/>`;
+  return `<svg class="ei zwart_gat" width="76" height="52" viewBox="-38 -26 76 52" aria-hidden="true">
+    <defs><linearGradient id="zg-${uid}" x1="0" x2="1"><stop offset="0" stop-color="#8B4BE0"/><stop offset=".45" stop-color="#FF8A4C"/><stop offset=".6" stop-color="#FFD9A0"/><stop offset="1" stop-color="#8B4BE0"/></linearGradient>
+      <radialGradient id="zh-${uid}"><stop offset=".3" stop-color="rgba(255,170,90,.35)"/><stop offset="1" stop-color="rgba(255,170,90,0)"/></radialGradient></defs>
+    <ellipse rx="36" ry="18" fill="url(#zh-${uid})"/>
+    <g transform="rotate(-14)">
+      ${boog(1)}
+      <circle r="10.5" fill="#000" stroke="#FFD9A0" stroke-width="1.3"/>
+      ${boog(0)}
+      <ellipse class="wervel" rx="31" ry="9" fill="none" stroke="rgba(255,244,220,.75)" stroke-width="1.1" stroke-dasharray="3 9"/>
+    </g></svg>`;
+}
+
+const BEZOEKER_SVG = {
+  satelliet: `<svg width="46" height="24" viewBox="0 0 46 24"><rect x="1" y="8" width="15" height="8" fill="#2F6FD0" stroke="#9CC4F5" stroke-width=".8"/><rect x="30" y="8" width="15" height="8" fill="#2F6FD0" stroke="#9CC4F5" stroke-width=".8"/><line x1="16" y1="12" x2="19" y2="12" stroke="#CFE3FF"/><line x1="27" y1="12" x2="30" y2="12" stroke="#CFE3FF"/><rect x="19" y="6" width="8" height="12" rx="1.5" fill="#DCEBFF"/><circle cx="23" cy="4" r="1.3" fill="#FF6B6B" class="knipper"/></svg>`,
+  shuttle: `<svg width="58" height="22" viewBox="0 0 58 22"><path d="M6 11 L2 7 L2 15Z" fill="#FFB25C" class="vlam"/><path d="M8 8 L40 7 Q52 8 56 11 Q52 14 40 15 L8 14Z" fill="#F4F6FA"/><path d="M18 14 L30 14 L24 21 L16 21Z" fill="#D7DCE6"/><path d="M42 8.5 Q50 9 53 11 L42 11Z" fill="#26324F"/><path d="M8 8 L14 3 L20 3 L18 8Z" fill="#D7DCE6"/><rect x="8" y="10.4" width="30" height="1.2" fill="#C2322B"/></svg>`,
+  ufo: `<svg width="50" height="34" viewBox="0 0 50 34"><path d="M17 26 L33 26 L40 34 L10 34Z" fill="rgba(170,255,200,.18)" class="straal-ufo"/><ellipse cx="25" cy="13" rx="9" ry="8" fill="rgba(170,230,255,.75)"/><ellipse cx="25" cy="20" rx="23" ry="6.5" fill="#9AA6BF"/><ellipse cx="25" cy="18.5" rx="23" ry="5" fill="#C9D2E3"/><circle cx="10" cy="20" r="1.6" fill="#FFD27A" class="knipper"/><circle cx="25" cy="23" r="1.6" fill="#7FE0C4" class="knipper" style="animation-delay:.3s"/><circle cx="40" cy="20" r="1.6" fill="#FF8AC8" class="knipper" style="animation-delay:.6s"/></svg>`,
+};
+
 const STIJL = `
 :host{display:block;height:100%;--nacht:#050A18;--paneel:#0A1229;--rand:#18264A;--tekst:#E6EEFF;--zacht:#9DB3DA;--ijs:#8FD3FF;--goud:#FFD27A}
 *{box-sizing:border-box}
@@ -139,7 +283,7 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .trinity .armen{position:absolute;inset:0}
 .trinity .armen i{position:absolute;border-radius:50%}
 .trinity .kern{position:absolute;left:66px;top:66px;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle,#FFFAF0,rgba(255,238,214,.85) 25%,rgba(255,198,146,.35) 55%,transparent 72%);box-shadow:0 0 18px 6px rgba(255,220,180,.32)}
-@keyframes draai{to{transform:rotate(360deg)}}
+@keyframes draai{to{transform:rotate(-360deg)}}
 .draait .trinity .armen{animation:draai 90s linear infinite}
 .trinitynaam{position:absolute;right:46px;bottom:8px;font-size:11px;letter-spacing:3px;color:#8EA3CC;pointer-events:none}
 .logboek{display:none;flex:1;flex-direction:column;gap:12px;min-width:0}
@@ -162,7 +306,7 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .leeg{padding:24px;color:var(--zacht);font-size:14px}
 @media (max-width:1250px){.app{padding:12px 14px 14px}.kop{gap:10px 12px}.titel .sub,.kop .lbl{display:none}.titel h1{font-size:19px}.tab{padding:0 11px}.la{flex-basis:170px;padding:12px}.knop{padding:0 13px}}
 @media (max-width:820px){.la{flex:1 1 100%;max-height:none;flex-direction:row;flex-wrap:wrap}.la>div{flex:1 1 160px}.zij{max-width:none;max-height:none}}
-@media (prefers-reduced-motion:reduce){.rm .laag,.rm .wolk,.rm .vallend,.rm .tw,.rm .armen,.rm .route{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.rm .laag,.rm .wolk,.rm .vallend,.rm .tw,.rm .armen,.rm .route,.rm .lichaam *{animation:none!important}}
 .scroller{position:absolute;inset:0;overflow:auto;outline:none}
 .omhulsel{position:relative}
 .podium{position:absolute;left:0;top:0;touch-action:none;transform-origin:0 0}
@@ -184,26 +328,64 @@ svg.lijnen{position:absolute;left:0;top:0;overflow:visible}
 .lichaam.gekozen{outline:2px solid var(--ijs);outline-offset:4px;border-radius:50%}
 .proefaan .lichaam{opacity:.45}
 .proefaan .lichaam.oproute{opacity:1}
-.oproute.ster .bol{box-shadow:0 0 10px 4px rgba(255,226,160,.95),0 0 26px 10px rgba(255,190,90,.35)!important}
+.proefaan .lichaam.oproute>svg{filter:drop-shadow(0 0 6px rgba(255,214,130,.95)) drop-shadow(0 0 16px rgba(255,190,90,.5))!important}
 .haak{position:absolute;right:-12px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:#0F1A38;border:1.5px solid var(--ijs);opacity:0;cursor:crosshair}
 .lichaam:hover .haak,.lichaam.gekozen .haak{opacity:1}
 .zon{width:64px;height:64px}
 .zon .bol{width:42px;height:42px;border-radius:50%;background:radial-gradient(circle at 38% 35%,#FFF6D8,#FFC75C 45%,#E07B22 80%);box-shadow:0 0 26px 10px rgba(255,186,84,.45),0 0 70px 26px rgba(255,150,60,.18)}
 .zon.maan .bol{background:radial-gradient(circle at 38% 35%,#F4F7FF,#C9D6F2 50%,#7F95C2 85%);box-shadow:0 0 22px 8px rgba(190,210,255,.35)}
 .zon .naam{color:#FFE2A0;font-weight:500}
-.planeet{width:56px;height:56px}
-.planeet .bol{width:42px;height:42px;border-radius:50%}
-.planeet .ring{position:absolute;left:-6px;top:20px;width:68px;height:16px;border-radius:50%;transform:rotate(-14deg);pointer-events:none}
 .planeet .naam{font-weight:500}
-.ster{width:30px;height:30px}
-.ster .straal{position:absolute;background:linear-gradient(90deg,transparent,#fff,transparent)}
-.ster .straal.h{left:2px;top:14.5px;width:26px;height:1px}
-.ster .straal.v{left:14.5px;top:2px;width:1px;height:26px;background:linear-gradient(180deg,transparent,#fff,transparent)}
-.ster .bol{width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 8px 3px rgba(190,225,255,.9),0 0 22px 8px rgba(120,180,255,.3)}
+svg{overflow:visible}
+.schuif,.schuif-l,.baan,.kantel,.stralen,.staart,.spaken,.wervel{transform-box:view-box}
+.baan{transform-origin:28px 28px}.kantel{transform-origin:28px 28px}
+@keyframes schuif{to{transform:translateX(-30px)}}@keyframes schuifl{to{transform:translateX(-38px)}}@keyframes baan{to{transform:rotate(360deg)}}
+@keyframes kantel{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+.anim-pl .schuif{animation:schuif 7s linear infinite}.anim-pl .schuif-l{animation:schuifl 16s linear infinite}
+.anim-pl .baan{animation:baan 10s linear infinite}.anim-pl .kantel{animation:kantel 12s ease-in-out infinite}
+.stralen,.spaken{transform-origin:0 0}
+@keyframes fonkel{0%,100%{transform:scale(.78);opacity:.75}50%{transform:scale(1.12);opacity:1}}
+@keyframes draaiz{to{transform:rotate(360deg)}}
+@keyframes golf{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.6);opacity:0}}
+@keyframes flakker{0%,100%{opacity:.75}50%{opacity:1}}
+@keyframes twinkel2{0%,100%{opacity:.35}50%{opacity:1}}
+.golf{transform-box:fill-box;transform-origin:center}
+.anim-fk .fonkel .stralen{animation:fonkel 3.2s ease-in-out infinite}
+.anim-fk .straal .stralen{animation:draaiz 48s linear infinite}
+.anim-fk .pulsar .stralen{animation:draaiz 3s linear infinite}
+.anim-fk .pulsar .golf{animation:golf 2.4s ease-out infinite}
+.anim-fk .komeet .staart{animation:flakker 1.7s ease-in-out infinite}
+.anim-fk .hoop circle{animation:twinkel2 2.6s ease-in-out infinite}
+.anim-ei .supernova .golf{animation:golf 2.6s ease-out infinite}
+.anim-ei .supernova .spaken{animation:draaiz 60s linear infinite}
+@keyframes wervel{to{stroke-dashoffset:-48}}
+.anim-ei .zwart_gat .wervel{animation:wervel 2.2s linear infinite}
+.bezoekers{position:absolute;inset:0;overflow:hidden}
+.bezoeker{position:absolute;left:0;top:0;opacity:.85;will-change:transform}
+@keyframes knipper{0%,60%,100%{opacity:1}30%{opacity:.15}}
+.knipper{animation:knipper 1.2s steps(2) infinite}
+.vlam{animation:flakker .3s ease-in-out infinite}
+.straal-ufo{animation:flakker 1.4s ease-in-out infinite}
+.zoeker{position:relative;flex:1;min-width:160px}
+.zoeker input{width:100%}
+.treffers{position:absolute;left:0;right:0;top:100%;z-index:5;margin-top:4px;border-radius:10px;background:#0F1A38;border:1px solid #2B3F73;max-height:260px;overflow:auto;display:none}
+.treffers.open{display:block}
+.treffer{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;padding:7px 10px;border:0;border-bottom:1px solid #18264A;background:transparent;text-align:left}
+.treffer:hover{background:#16244A}
+.treffer span{font:11px ui-monospace,Menlo,Consolas,monospace;color:#7F95C2}
+.kleuren{display:flex;gap:6px}
+.kleur{width:24px;height:24px;border-radius:50%;border:2px solid transparent;padding:0}
+.kleur.aan{border-color:#fff}
+.entrij{display:flex;gap:6px;align-items:center}
+.entrij .zoeker{min-width:0}
+.entrij input.woord{width:78px;flex:0 0 78px}
+.entrij .knop.rond{flex:0 0 38px}
+.la li .weg{margin-left:auto;width:22px;height:22px;border-radius:50%;border:0;background:transparent;color:#7F95C2;font-size:15px;line-height:1}
+.la li .weg:hover{background:#26355E;color:#fff}
+.la li.nieuw{background:transparent;border:1px dashed #2B3F73;color:#A9C9F5}
 .nevel{width:120px;height:72px;border-radius:50%;background:radial-gradient(ellipse at 50% 50%,rgba(214,180,255,.75),rgba(140,100,235,.38) 45%,rgba(90,60,190,.08) 72%,transparent 74%);color:#fff;font-weight:600;font-size:14px}
 .nevel .naam{display:none}
-.satelliet{width:66px;height:46px;border-radius:12px}
-.satelliet .naam{color:#A9C9F5;font-weight:500}
+.satelliet .naam{color:#FFD9A0;font-weight:500}
 .zij{flex:1 1 280px;max-width:400px;display:flex;flex-direction:column;gap:14px;overflow:auto;max-height:calc(100vh - 110px)}
 .kaart{padding:16px;border-radius:16px;background:var(--paneel);border:1px solid var(--rand);display:flex;flex-direction:column;gap:12px}
 .kaart.goud{background:#14110A;border-color:#5A4416}
@@ -269,16 +451,6 @@ class TrinitySterrenhemel extends HTMLElement {
   // ------------------------------------------------------------------ opbouw
 
   _bouw() {
-    const d = this.data.sjablonen;
-    const planeten = Object.entries(d.planeten)
-      .map(([b, n]) => `<li draggable="true" data-nieuw="planeet:${b}"><span class="ik" style="background:radial-gradient(circle at 35% 35%,${PLANEETKLEUR[b][0]},${PLANEETKLEUR[b][1]} 60%,${PLANEETKLEUR[b][2]})"></span>${esc(n)}</li>`)
-      .join("");
-    const sterren = [["groet", "Groet"], ...Object.entries(d.sterren).map(([k, v]) => [k, v.naam]), ["eigen", "Eigen tekst"]]
-      .map(([k, n]) => `<li draggable="true" data-nieuw="ster:${k}"><span class="ik ster"></span>${esc(n)}</li>`)
-      .join("");
-    const nevels = Object.entries(d.nevels)
-      .map(([k, n]) => `<li draggable="true" data-nieuw="nevel:${k}"><span class="ik nevel"></span>${esc(n)}</li>`)
-      .join("");
     const tw = [[12, 22], [44, 70], [70, 30], [86, 58], [30, 84], [58, 48]]
       .map(([x, y], i) => `<span class="tw" style="left:${x}%;top:${y}%;animation-delay:${(i * 0.6).toFixed(1)}s"></span>`)
       .join("");
@@ -299,13 +471,7 @@ class TrinitySterrenhemel extends HTMLElement {
           <button class="knop rond" data-actie="inst" aria-label="Instellingen">⚙</button>
         </header>
         <div class="romp">
-          <aside class="la" aria-label="Hemellichamen">
-            <div class="uitleg">Sleep naar de hemel, of klik. Verbind door vanaf het bolletje naast een hemellichaam te slepen.</div>
-            <div><div class="kopje" style="color:#7FE0C4">Planeten · gegevens</div><ul>${planeten}</ul></div>
-            <div><div class="kopje" style="color:#DCEBFF">Sterren · Trinity zegt</div><ul>${sterren}</ul></div>
-            <div><div class="kopje" style="color:#C9B8FF">Nevels · keuze</div><ul>${nevels}</ul></div>
-            <div><div class="kopje" style="color:#A9C9F5">Satelliet · einde</div><ul><li draggable="true" data-nieuw="satelliet:"><span class="ik sat"></span>Satelliet</li></ul></div>
-          </aside>
+          <aside class="la" aria-label="Hemellichamen"></aside>
           <main class="hemel">
             <div class="lagen">
               <div class="wolk" style="left:6%;top:18%;width:46%;height:58%;background:radial-gradient(ellipse at center,rgba(124,92,220,.26),transparent 68%)"></div>
@@ -314,6 +480,7 @@ class TrinitySterrenhemel extends HTMLElement {
               <div class="laag l1"></div><div class="laag l2"></div><div class="laag l3"></div>
               ${tw}
               <div class="vallend"></div>
+              <div class="bezoekers"></div>
               <div class="trinity"><span class="waas"></span><span class="armen">${stelsel()}</span><span class="kern"></span></div>
               <div class="trinitynaam">TRINITY</div>
             </div>
@@ -323,11 +490,81 @@ class TrinitySterrenhemel extends HTMLElement {
           <section class="logboek" aria-label="Logboek"></section>
         </div>
       </div>`;
+    this._la();
     this._koppel();
     this._weergaveKlassen();
+    this._bezoekerPlan(true);
     this._kop();
     this._teken();
     this._zij();
+  }
+
+  _la() {
+    const d = this.data.sjablonen;
+    const ik = (kl) => `<span class="ik" style="background:radial-gradient(circle at 35% 35%,${kl[0]},${kl[1]} 60%,${kl[2]})"></span>`;
+    const planeten = Object.entries(d.planeten)
+      .filter(([b]) => b !== "eigen")
+      .map(([b, n]) => `<li draggable="true" data-nieuw="planeet:${b}">${ik(PLANEETKLEUR[b])}${esc(n)}</li>`)
+      .join("");
+    const sterren = [["groet", "Groet"], ...Object.entries(d.sterren).map(([k, v]) => [k, v.naam])]
+      .map(([k, n]) => `<li draggable="true" data-nieuw="ster:${k}"><span class="ik ster"></span>${esc(n)}</li>`)
+      .join("");
+    const nevels = Object.entries(d.nevels)
+      .map(([k, n]) => `<li draggable="true" data-nieuw="nevel:${k}"><span class="ik nevel"></span>${esc(n)}</li>`)
+      .join("");
+    const eigen = (this.data.eigen || [])
+      .map((e, i) => `<li draggable="true" data-nieuw="eigen:${i}">${e.soort === "planeet" ? ik(kleurPlaneet(e)) : `<span class="ik ster" style="background:${kleurSter(e)[0]}"></span>`}${esc(e.naam || "Eigen")}<button class="weg" data-eigenweg="${i}" title="Uit de lijst halen" aria-label="Uit de lijst halen">×</button></li>`)
+      .join("");
+    this.shadowRoot.querySelector(".la").innerHTML = `
+      <div class="uitleg">Sleep naar de hemel, of klik. Verbind door vanaf het bolletje naast een hemellichaam te slepen.</div>
+      <div><div class="kopje" style="color:#FFD27A">Eigen</div><ul>${eigen}<li class="nieuw" data-nieuw="ster:nieuw">+ Nieuwe ster</li><li class="nieuw" data-nieuw="planeet:eigen">+ Nieuwe planeet</li></ul></div>
+      <div><div class="kopje" style="color:#7FE0C4">Planeten · gegevens</div><ul>${planeten}</ul></div>
+      <div><div class="kopje" style="color:#DCEBFF">Sterren · Trinity zegt</div><ul>${sterren}</ul></div>
+      <div><div class="kopje" style="color:#C9B8FF">Nevels · keuze</div><ul>${nevels}</ul></div>
+      <div><div class="kopje" style="color:#FFB27A">Einde · waar Trinity spreekt</div><ul><li draggable="true" data-nieuw="satelliet:zwart_gat"><span class="ik" style="background:radial-gradient(circle,#000 40%,#FF8A4C 55%,transparent 72%)"></span>Zwart gat</li><li draggable="true" data-nieuw="satelliet:supernova"><span class="ik" style="background:radial-gradient(circle,#fff 25%,#FFD27A 50%,transparent 72%)"></span>Supernova</li></ul></div>`;
+  }
+
+  // ------------------------------------------------------------------ bezoekers
+
+  _bezoekerPlan(eerst) {
+    clearTimeout(this._bezoekTimer);
+    const wacht = (eerst ? 20 + Math.random() * 40 : 45 + Math.random() * 150) * 1000;
+    this._bezoekTimer = setTimeout(() => {
+      this._bezoeker();
+      if (this.isConnected) this._bezoekerPlan(false);
+    }, wacht);
+  }
+
+  _bezoeker(soort) {
+    if (!this.isConnected || !this.w.bezoekers || document.visibilityState !== "visible") return;
+    if (this.w.rm && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const vak = this.shadowRoot.querySelector(".bezoekers");
+    if (!vak || !vak.clientWidth) return;
+    soort = soort || ["satelliet", "shuttle", "ufo"][Math.floor(Math.random() * 3)];
+    const el = document.createElement("div");
+    el.className = `bezoeker ${soort}`;
+    el.innerHTML = BEZOEKER_SVG[soort];
+    vak.appendChild(el);
+    const W = vak.clientWidth, H = vak.clientHeight;
+    const vanLinks = Math.random() < 0.5;
+    const y1 = H * (0.08 + Math.random() * 0.7), y2 = Math.max(10, Math.min(H - 40, y1 + (Math.random() - 0.5) * H * 0.5));
+    const x1 = vanLinks ? -90 : W + 90, x2 = vanLinks ? W + 90 : -90;
+    const kant = vanLinks ? 1 : -1;
+    const duur = { satelliet: 26000, shuttle: 11000, ufo: 17000 }[soort] * (0.8 + Math.random() * 0.5);
+    const hoek = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+    const stappen = 8;
+    const frames = Array.from({ length: stappen + 1 }, (_, i) => {
+      const f = i / stappen;
+      const x = x1 + (x2 - x1) * f;
+      let y = y1 + (y2 - y1) * f;
+      let draai = soort === "shuttle" ? (vanLinks ? hoek : hoek - 180) * 0.6 : 0;
+      if (soort === "ufo") y += Math.sin(f * Math.PI * 5) * 14;
+      if (soort === "satelliet") draai = f * 40 * kant;
+      return { transform: `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) rotate(${draai.toFixed(1)}deg) scaleX(${kant})` };
+    });
+    const anim = el.animate(frames, { duration: duur, easing: "linear" });
+    anim.onfinish = () => el.remove();
+    anim.oncancel = () => el.remove();
   }
 
   _koppel() {
@@ -357,6 +594,7 @@ class TrinitySterrenhemel extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this._logTimer);
+    clearTimeout(this._bezoekTimer);
     this._waarnemer?.disconnect();
     window.removeEventListener("pointermove", this._beweegFn);
     window.removeEventListener("pointerup", this._omhoogFn);
@@ -369,6 +607,7 @@ class TrinitySterrenhemel extends HTMLElement {
       window.addEventListener("pointerup", this._omhoogFn);
       window.addEventListener("keydown", this._toetsFn);
       this._waarnemer?.observe(this.shadowRoot.querySelector(".scroller"));
+      this._bezoekerPlan(true);
     }
   }
 
@@ -407,6 +646,9 @@ class TrinitySterrenhemel extends HTMLElement {
     h.classList.toggle("draait", !!w.draai);
     h.classList.toggle("routeloopt", !!w.route);
     h.classList.toggle("rm", !!w.rm);
+    h.classList.toggle("anim-pl", !!w.planeten);
+    h.classList.toggle("anim-fk", !!w.fonkel);
+    h.classList.toggle("anim-ei", !!w.einde);
   }
 
   // ------------------------------------------------------------------ kop
@@ -459,19 +701,27 @@ class TrinitySterrenhemel extends HTMLElement {
     this._lijnen();
   }
 
+  _speakerNaam(l) {
+    const tabletNaam = () => (this.data.tablets || []).find((t) => t.id === this.data.tablet)?.naam || "Wandtablet";
+    const naam = (e) => (this.data.speakers || []).find((s) => s.entity_id === e)?.naam || e;
+    if (l.speaker === "tablet") return tabletNaam();
+    if (l.speaker) return naam(l.speaker);
+    const oud = (this.data.momenten[this.s.moment] || {}).speaker;
+    return oud ? naam(oud) : tabletNaam();
+  }
+
   _lichaam(id, l, opRoute) {
+    const uid = veiligId(id);
     const kl = `lichaam ${l.soort} ${this.s.sel === id ? "gekozen" : ""} ${opRoute ? "oproute" : ""}`;
     const pos = `left:${l.x || 0}px;top:${l.y || 0}px`;
-    const naam = `<span class="naam">${esc(l.naam || "")}</span>`;
+    const label = l.soort === "satelliet" ? this._speakerNaam(l) : l.naam || "";
+    const naam = `<span class="naam">${esc(label)}</span>`;
     const haak = `<span class="haak" data-haak="${esc(id)}" title="Sleep naar een ander hemellichaam om te verbinden"></span>`;
     if (l.soort === "zon") return `<div class="${kl} ${l.maan ? "maan" : ""}" data-id="${esc(id)}" style="${pos}"><span class="bol"></span>${naam}${haak}</div>`;
-    if (l.soort === "planeet") {
-      const k = PLANEETKLEUR[l.bron] || PLANEETKLEUR.weer;
-      return `<div class="${kl}" data-id="${esc(id)}" style="${pos}"><span class="bol" style="background:radial-gradient(circle at 35% 30%,${k[0]},${k[1]} 52%,${k[2]} 92%);box-shadow:0 0 18px 4px rgba(${k[3]},.35)"></span><span class="ring" style="border:1.5px solid rgba(${k[3]},.55)"></span>${naam}${haak}</div>`;
-    }
-    if (l.soort === "ster") return `<div class="${kl}" data-id="${esc(id)}" style="${pos}"><span class="straal h"></span><span class="straal v"></span><span class="bol"></span>${naam}${haak}</div>`;
+    if (l.soort === "planeet") return `<div class="${kl}" data-id="${esc(id)}" style="${pos}">${svgPlaneet(uid, l)}${naam}${haak}</div>`;
+    if (l.soort === "ster") return `<div class="${kl}" data-id="${esc(id)}" style="${pos}">${svgSter(uid, l)}${naam}${haak}</div>`;
     if (l.soort === "nevel") return `<div class="${kl}" data-id="${esc(id)}" style="${pos}">${esc(l.naam || "Keuze")}${haak}</div>`;
-    return `<div class="${kl}" data-id="${esc(id)}" style="${pos}"><svg width="60" height="40" viewBox="0 0 60 40" aria-hidden="true"><rect x="2" y="15" width="18" height="10" rx="1" fill="#2F6FD0" stroke="#9CC4F5"></rect><rect x="40" y="15" width="18" height="10" rx="1" fill="#2F6FD0" stroke="#9CC4F5"></rect><line x1="20" y1="20" x2="24" y2="20" stroke="#CFE3FF" stroke-width="1.2"></line><line x1="36" y1="20" x2="40" y2="20" stroke="#CFE3FF" stroke-width="1.2"></line><rect x="24" y="13" width="12" height="14" rx="2" fill="#DCEBFF"></rect><path d="M26 13 Q30 4 34 13" fill="none" stroke="#DCEBFF" stroke-width="1.2"></path><circle cx="30" cy="6" r="1.6" fill="#FFD27A"></circle></svg>${naam}</div>`;
+    return `<div class="${kl}" data-id="${esc(id)}" style="${pos}">${svgEinde(uid, l)}${naam}</div>`;
   }
 
   _lijnen(tijdelijk) {
@@ -585,14 +835,22 @@ class TrinitySterrenhemel extends HTMLElement {
     const p = punt || { x: scroller.scrollLeft + Math.min(scroller.clientWidth / 2, 420), y: scroller.scrollTop + scroller.clientHeight / 2 };
     const d = this.data.sjablonen;
     let l;
-    if (soort === "planeet") l = { soort, naam: d.planeten[sleutel], bron: sleutel };
+    if (soort === "eigen") {
+      const e = (this.data.eigen || [])[+sleutel];
+      if (!e) return;
+      l = kloon(e);
+    } else if (soort === "planeet" && sleutel === "eigen") l = { soort, bron: "eigen", naam: "Eigen planeet", vorm: "ring", kleur: "paars", entiteiten: [] };
+    else if (soort === "planeet") l = { soort, naam: d.planeten[sleutel], bron: sleutel };
     else if (soort === "nevel") l = { soort, naam: d.nevels[sleutel], keuze: sleutel };
-    else if (soort === "satelliet") l = { soort, naam: "Speaker van het moment" };
-    else if (sleutel === "groet") l = { soort, naam: "Groet", tekst: d.groet[this.s.moment] || "", reserve: "" };
-    else if (sleutel === "eigen") l = { soort, naam: "Eigen tekst", tekst: "", reserve: "" };
-    else l = { soort, ...kloon(d.sterren[sleutel]) };
+    else if (soort === "satelliet") l = { soort, naam: "Einde", vorm: sleutel || "zwart_gat", speaker: "tablet" };
+    else if (sleutel === "groet") l = { soort, naam: "Groet", tekst: d.groet[this.s.moment] || "", reserve: "", vorm: "straal", kleur: "geel" };
+    else if (sleutel === "nieuw") l = { soort, naam: "Eigen ster", tekst: "", reserve: "", vorm: "fonkel", kleur: "wit" };
+    else {
+      const [vorm, kleur] = (d.uiterlijk || {})[sleutel] || [d.sterren[sleutel].vraag ? "pulsar" : "fonkel", "wit"];
+      l = { soort, ...kloon(d.sterren[sleutel]), vorm: d.sterren[sleutel].vraag ? "pulsar" : vorm, kleur };
+    }
     let id;
-    do id = `${soort}_${Math.random().toString(36).slice(2, 7)}`;
+    do id = `${l.soort}_${Math.random().toString(36).slice(2, 7)}`;
     while (sb.lichamen[id]);
     sb.lichamen[id] = { ...l, x: Math.round(p.x), y: Math.round(p.y) };
     this.s.sel = id;
@@ -647,8 +905,17 @@ class TrinitySterrenhemel extends HTMLElement {
   }
 
   _instellingen() {
+    const tablets = this.data.tablets || [];
+    const tablet = tablets.length
+      ? `<label class="veld">Wandtablet (waar Trinity op gewekt wordt en de visual toont)<select data-veld="tablet">${this.data.tablet ? "" : '<option value="">Kies een tablet</option>'}${tablets.map((t) => `<option value="${esc(t.id)}" ${t.id === this.data.tablet ? "selected" : ""}>${esc(t.naam)}</option>`).join("")}</select></label>
+         <div class="klein">Hetzelfde als Settings › Devices & services › Trinity Begroeting › Configure › General › Wall tablet. Na een wijziging laadt de integratie even opnieuw.</div>`
+      : `<div class="klein">Geen Trinity-tablet gevonden. Kijk in Settings › Devices & services › Trinity of de tablet daar staat.</div>`;
     return `<div class="kaart">
-      <div class="rij" style="justify-content:space-between"><div><div class="klein">Instellingen</div><h2>Weergave</h2></div><button class="knop" data-actie="inst">Klaar</button></div>
+      <div class="rij" style="justify-content:space-between"><div><div class="klein">Instellingen</div><h2>Wandtablet</h2></div><button class="knop" data-actie="inst">Klaar</button></div>
+      ${tablet}
+    </div>
+    <div class="kaart">
+      <h2>Weergave</h2>
       <div class="klein">Wat je hier verandert, zie je meteen in de hemel.</div>
       <div class="klein" style="color:#A9D4FF;font-weight:600">Hemel</div>
       ${this._schakel("drift", "Bewegende sterren", "Drie lagen sterren schuiven langzaam.")}
@@ -656,6 +923,11 @@ class TrinitySterrenhemel extends HTMLElement {
       ${this._schakel("vallend", "Vallende sterren", "Ongeveer eens per minuut schiet er een ster langs.")}
       ${this._schakel("twinkel", "Twinkelende sterren", "Losse sterren twinkelen zachtjes.")}
       ${this._schakel("draai", "Draaiende Trinity", "Het sterrenstelsel van Trinity draait in de verte.")}
+      ${this._schakel("bezoekers", "Bezoekers", "Af en toe vliegt er een satelliet, spaceshuttle of ufo langs.")}
+      <div class="klein" style="color:#C9B8FF;font-weight:600">Hemellichamen</div>
+      ${this._schakel("planeten", "Draaiende planeten", "Wolken schuiven, maantjes draaien rond, ringen kantelen.")}
+      ${this._schakel("fonkel", "Fonkelende sterren", "Sterren fonkelen, pulsars zwaaien, kometen flakkeren.")}
+      ${this._schakel("einde", "Bewegend einde", "Het zwart gat draait, de supernova pulseert.")}
       <div class="klein" style="color:#FFD27A;font-weight:600">Proef</div>
       ${this._schakel("route", "Lopende proefroute", "De stippellijn loopt mee tijdens een proefbegroeting.")}
       <div class="klein" style="color:#7FE0C4;font-weight:600">Zuinig</div>
@@ -681,6 +953,7 @@ class TrinitySterrenhemel extends HTMLElement {
       ${stappen}
       <div class="klein" style="color:#C9A867">Opdracht voor Trinity</div><pre>${esc(p.opdracht)}</pre>
       <div class="klein" style="color:#C9A867">Reservetekst</div><pre>${esc(p.reserve)}</pre>
+      <label class="veld" style="color:#C9A867">Uitspreken op<select data-veld="proefspeaker"><option value="">Zoals het einde van de route</option><option value="tablet" ${this.s.proefSpeaker === "tablet" ? "selected" : ""}>Wandtablet</option>${(this.data.speakers || []).map((sp) => `<option value="${esc(sp.entity_id)}" ${sp.entity_id === this.s.proefSpeaker ? "selected" : ""}>${esc(sp.naam)}</option>`).join("")}</select></label>
       <div class="rij"><button class="knop goud" data-actie="spreek">Laat horen</button><button class="knop" data-actie="proef">Sluit proef</button></div>
       ${p.uitkomst && p.uitkomst !== "niet uitgesproken (proef)" ? `<div class="klein">${esc(p.uitkomst)}</div>` : ""}
     </div>`;
@@ -701,15 +974,25 @@ class TrinitySterrenhemel extends HTMLElement {
     if (!l) {
       return `<div class="kaart"><h2>${MOMENTNAAM[this.s.moment]}</h2>
         <div class="klein">Klik op een hemellichaam om het aan te passen. Sleep om te verplaatsen. Trek vanaf het bolletje naast een hemellichaam een lijn naar een ander.</div>
-        <div class="klein">De route begint bij de zon. Bij een nevel kiest hij de eerste lijn die past. Sterren die meedoen, maken samen de opdracht voor Trinity. De satelliet is het einde.</div>
+        <div class="klein">De route begint bij de zon. Bij een nevel kiest hij de eerste lijn die past. Sterren die meedoen, maken samen de opdracht voor Trinity. Het einde (zwart gat of supernova) bepaalt waar Trinity spreekt.</div>
         <div class="klein">${this.data.aangepast[this.s.moment] ? "Dit sterrenbeeld is met de hand aangepast." : "Dit is het basisvoorbeeld; het volgt de personen in de instellingen tot je het aanpast."}</div></div>`;
     }
     let velden = `<label class="veld">Naam<input type="text" data-l="naam" value="${esc(l.naam || "")}"></label>`;
     if (l.soort === "zon") {
       const mo = this.data.momenten[this.s.moment] || {};
       velden += `<div class="klein">Het moment loopt van ${esc((mo.van || "").slice(0, 5))} tot ${esc((mo.tot || "").slice(0, 5))}. Tijden, dagen en speaker stel je in via Settings › Devices & services › Trinity Begroeting › Configure.</div>`;
+    } else if (l.soort === "planeet" && l.bron === "eigen") {
+      const ents = l.entiteiten || [];
+      const sl = slug(l.naam || "eigen");
+      velden += this._uiterlijk(l, VORMNAAM_PLANEET, vormPlaneet(l), l.kleur || "paars");
+      velden += `<div class="veld">Entiteiten, elk met een kort woord
+        ${ents.map((e, i) => `<div class="entrij">${this._zoekveld(`ent:${i}`, e.entity_id)}<input type="text" class="woord" placeholder="woord" data-entwoord="${i}" value="${esc(e.woord || "")}"><button class="knop rond" data-entweg="${i}" aria-label="Entiteit weghalen">×</button></div>`).join("")}
+        <div class="rij"><button class="knop" data-actie="ent-erbij">+ Entiteit</button></div></div>
+        <div class="klein">Sterren na deze planeet gebruiken de waarden zo: ${ents.filter((e) => e.woord).map((e) => `<span class="chip">{{ ${esc(sl)}.${esc(slug(e.woord))} }}</span>`).join(" ") || "kies eerst een entiteit en een woord"}.</div>
+        <div class="rij"><button class="knop blauw" data-actie="eigen-bewaar">Bewaar als eigen</button></div>`;
     } else if (l.soort === "planeet") {
-      velden += `<label class="veld">Gegevens<select data-l="bron">${Object.entries(this.data.sjablonen.planeten).map(([b, n]) => `<option value="${b}" ${b === l.bron ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label><div class="klein">${PLANEETUITLEG[l.bron] || ""} Sterren na deze planeet kunnen de gegevens gebruiken.</div>`;
+      velden += `<label class="veld">Gegevens<select data-l="bron">${Object.entries(this.data.sjablonen.planeten).filter(([b]) => b !== "eigen").map(([b, n]) => `<option value="${b}" ${b === l.bron ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label><div class="klein">${PLANEETUITLEG[l.bron] || ""} Sterren na deze planeet kunnen de gegevens gebruiken.</div>`;
+      velden += this._uiterlijk(l, VORMNAAM_PLANEET, vormPlaneet(l), l.kleur || "");
     } else if (l.soort === "nevel") {
       velden += `<label class="veld">Keuze<select data-l="keuze">${Object.entries(this.data.sjablonen.nevels).map(([k, n]) => `<option value="${k}" ${k === l.keuze ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`;
       const uit = sb.lijnen.map((lijn, i) => [lijn, i]).filter(([lijn]) => lijn.van === id);
@@ -722,21 +1005,121 @@ class TrinitySterrenhemel extends HTMLElement {
       const heeftCode = /\{%/.test(l.tekst || "");
       const r = l.regels || {};
       const dagen = new Set(r.dagen || []);
+      const als = r.als || null;
+      const eigenVelden = Object.values(sb.lichamen)
+        .filter((p) => p.soort === "planeet" && p.bron === "eigen")
+        .flatMap((p) => (p.entiteiten || []).filter((e) => e.woord).map((e) => `${slug(p.naam || "eigen")}.${slug(e.woord)}`));
+      velden += this._uiterlijk(l, VORMNAAM_STER, vormSter(l), l.kleur || (vormSter(l) === "straal" ? "geel" : "wit"));
       velden += `<div class="wissel"><button class="${!code ? "aan" : ""}" data-modus="eenvoudig">Eenvoudig</button><button class="${code ? "aan" : ""}" data-modus="code">Code</button></div>
         <label class="veld">Wat Trinity zegt<textarea rows="${code ? 9 : 5}" class="${code ? "mono" : ""}" data-l="tekst">${esc(l.tekst || "")}</textarea></label>
-        ${!code ? `${heeftCode ? '<div class="klein">Deze ster gebruikt als-dan; dat zie je beter bij Code.</div>' : ""}<div class="rij">${this.data.sjablonen.velden.map((v) => `<button class="chip" data-chip="${esc(v)}">${esc(v)}</button>`).join("")}</div>` : ""}
+        ${!code ? `${heeftCode ? '<div class="klein">Deze ster gebruikt als-dan; dat zie je beter bij Code.</div>' : ""}<div class="rij">${[...this.data.sjablonen.velden, ...eigenVelden].map((v) => `<button class="chip" data-chip="${esc(v)}">${esc(v)}</button>`).join("")}</div>` : ""}
+        <div class="veld">Entiteit invoegen (de stand, met eenheid)<div class="rij">${this._zoekveld("tekst", "")}</div></div>
+        <div class="veld">Alleen als (leeg = altijd)<div class="rij">${this._zoekveld("als", als?.entity || "")}${als ? `<select data-als="op">${Object.entries(VERGELIJKING).map(([k, n]) => `<option value="${k}" ${k === als.op ? "selected" : ""}>${n}</option>`).join("")}</select><input type="text" style="width:90px" data-als="waarde" value="${esc(als.waarde ?? "")}"><button class="knop rond" data-actie="als-weg" aria-label="Voorwaarde weghalen">×</button>` : ""}</div>
+          ${als ? `<span class="klein">Nu: ${esc(this._hass.states[als.entity]?.state ?? "onbekend")}</span>` : ""}</div>
         <label class="veld">Reservetekst (als Trinity niet antwoordt)<textarea rows="2" class="${code ? "mono" : ""}" data-l="reserve">${esc(l.reserve || "")}</textarea></label>
         <div class="veld">Dagen (leeg = elke dag)<div class="rij">${DAGEN.map((d) => `<label class="dag"><input type="checkbox" data-dag="${d}" ${dagen.has(d) ? "checked" : ""}>${d}</label>`).join("")}</div></div>
         <div class="rij"><label class="veld">Vanaf<input type="time" data-regel="van" value="${esc(r.van || "")}"></label><label class="veld">Tot<input type="time" data-regel="tot" value="${esc(r.tot || "")}"></label><label class="veld">Kans %<input type="number" min="0" max="100" style="width:80px" data-regel="kans" value="${r.kans ?? ""}"></label></div>
         <label class="dag"><input type="checkbox" data-l="vraag" ${l.vraag ? "checked" : ""}> Stelt een vraag (dan luistert de tablet even)</label>
         <label class="dag"><input type="checkbox" data-l="geen_luisteren" ${l.geen_luisteren ? "checked" : ""}> Nooit luisteren na deze ster</label>
-        <label class="veld">Opties, één per regel (Trinity krijgt er één als {{ keuze }})<textarea rows="3" data-l="opties">${esc((l.opties || []).join("\n"))}</textarea></label>`;
+        <label class="veld">Opties, één per regel (Trinity krijgt er één als {{ keuze }})<textarea rows="3" data-l="opties">${esc((l.opties || []).join("\n"))}</textarea></label>
+        <div class="rij"><button class="knop blauw" data-actie="eigen-bewaar">Bewaar als eigen</button></div>`;
     } else if (l.soort === "satelliet") {
-      const mo = this.data.momenten[this.s.moment] || {};
-      velden += `<div class="klein">Trinity praat via ${esc(mo.speaker || "de wandtablet")}. Dat stel je per moment in via Configure.</div>`;
+      const oud = (this.data.momenten[this.s.moment] || {}).speaker;
+      velden += `<label class="veld">Uiterlijk<select data-l="vorm">${Object.entries(EINDENAAM).map(([k, n]) => `<option value="${k}" ${k === (l.vorm || "zwart_gat") ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label class="veld">Trinity spreekt op<select data-l="speaker">
+          ${l.speaker ? "" : `<option value="" selected>Nog niet gekozen: ${esc(this._speakerNaam(l))} (eerdere instelling)</option>`}
+          <option value="tablet" ${l.speaker === "tablet" ? "selected" : ""}>Wandtablet</option>
+          ${(this.data.speakers || []).map((sp) => `<option value="${esc(sp.entity_id)}" ${sp.entity_id === l.speaker ? "selected" : ""}>${esc(sp.naam)}</option>`).join("")}
+        </select></label>
+        <div class="klein">Alleen de wandtablet laat de visual zien en kan na een vraag luisteren. Elke tak mag een eigen einde hebben.</div>`;
+      if (!l.speaker && oud) velden += `<div class="klein">Eerder ingesteld bij dit moment: ${esc(oud)}.</div>`;
     }
-    return `<div class="kaart"><div class="klein">${SOORTNAAM[l.soort] || l.soort}</div><h2>${esc(l.naam || "")}</h2>${velden}
+    const kop = l.soort === "satelliet" ? EINDENAAM[l.vorm || "zwart_gat"] : l.naam || "";
+    return `<div class="kaart"><div class="klein">${SOORTNAAM[l.soort] || l.soort}</div><h2>${esc(kop)}</h2>${velden}
       ${l.soort !== "zon" ? '<div class="rij"><button class="knop rood" data-actie="verwijder">Weghalen</button></div>' : ""}</div>`;
+  }
+
+  _uiterlijk(l, vormen, vorm, kleur) {
+    return `<div class="rij"><label class="veld" style="flex:1">Vorm<select data-l="vorm">${Object.entries(vormen).map(([k, n]) => `<option value="${k}" ${k === vorm ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <div class="veld">Kleur<div class="kleuren">${Object.entries(STERKLEUR).map(([k, [c, g]]) => `<button class="kleur ${k === kleur ? "aan" : ""}" data-kleur="${k}" title="${KLEURNAAM[k]}" aria-label="${KLEURNAAM[k]}" style="background:radial-gradient(circle at 35% 35%,${c},rgb(${g}))"></button>`).join("")}</div></div></div>`;
+  }
+
+  _zoekveld(ctx, waarde) {
+    const st = waarde && this._hass.states[waarde];
+    const titel = st ? st.attributes.friendly_name || waarde : "";
+    return `<div class="zoeker"><input type="text" autocomplete="off" data-zoek="${esc(ctx)}" placeholder="Zoek een entiteit…" value="${esc(waarde || "")}" title="${esc(titel)}"><div class="treffers"></div></div>`;
+  }
+
+  _treffers(input) {
+    const lijst = input.parentElement.querySelector(".treffers");
+    const woorden = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!woorden.length) {
+      lijst.classList.remove("open");
+      return;
+    }
+    const treffers = [];
+    for (const st of Object.values(this._hass.states)) {
+      const tekst = `${st.entity_id} ${st.attributes.friendly_name || ""}`.toLowerCase();
+      if (woorden.every((w) => tekst.includes(w))) treffers.push(st);
+      if (treffers.length >= 40) break;
+    }
+    treffers.sort((a, b) => (a.attributes.friendly_name || a.entity_id).localeCompare(b.attributes.friendly_name || b.entity_id));
+    lijst.innerHTML = treffers.length
+      ? treffers.slice(0, 15).map((st) => `<button class="treffer" data-treffer="${esc(st.entity_id)}" data-ctx="${esc(input.dataset.zoek)}">${esc(st.attributes.friendly_name || st.entity_id)}<span>${esc(st.entity_id)} · ${esc(st.state)}${st.attributes.unit_of_measurement ? " " + esc(st.attributes.unit_of_measurement) : ""}</span></button>`).join("")
+      : '<div class="leeg" style="padding:10px">Niets gevonden</div>';
+    lijst.classList.add("open");
+  }
+
+  _kiesEntiteit(ctx, id) {
+    const l = this._huidig.lichamen[this.s.sel];
+    if (!l) return;
+    if (ctx === "tekst") {
+      this.s.modus = this.s.modus || "eenvoudig";
+      this._voegIn(`{{ waarde('${id}') }}`);
+      const zoek = this.shadowRoot.querySelector('[data-zoek="tekst"]');
+      if (zoek) {
+        zoek.value = "";
+        zoek.parentElement.querySelector(".treffers").classList.remove("open");
+      }
+      return;
+    }
+    if (ctx === "als") {
+      const oud = l.regels?.als || {};
+      l.regels = { ...(l.regels || {}), als: { entity: id, op: oud.op || "is", waarde: oud.waarde ?? this._hass.states[id]?.state ?? "" } };
+    } else if (ctx.startsWith("ent:")) {
+      const e = (l.entiteiten || [])[+ctx.slice(4)];
+      if (!e) return;
+      e.entity_id = id;
+      if (!e.woord) {
+        const naam = this._hass.states[id]?.attributes.friendly_name || id.split(".")[1];
+        e.woord = slug(naam).split("_").slice(-1)[0];
+      }
+    }
+    this._wijzig();
+    this._teken();
+    this._zij();
+  }
+
+  _voegIn(stuk) {
+    const ta = this.shadowRoot.querySelector('textarea[data-l="tekst"]');
+    if (!ta) return;
+    const [a, b] = [ta.selectionStart ?? ta.value.length, ta.selectionEnd ?? ta.value.length];
+    ta.value = ta.value.slice(0, a) + stuk + ta.value.slice(b);
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = a + stuk.length;
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  async _eigenBewaren(lijst, melding) {
+    try {
+      const uit = await this._hass.callWS({ type: "trinity_begroeting/eigen", eigen: lijst });
+      if (!uit.bewaard) return this._melding(uit.fouten.join(" "), true);
+      this.data.eigen = uit.eigen;
+      this._la();
+      if (melding) this._melding(melding);
+    } catch (fout) {
+      this._melding(`Bewaren lukte niet: ${fout.message || fout}`, true);
+    }
   }
 
   // ------------------------------------------------------------------ invoer
@@ -753,6 +1136,21 @@ class TrinitySterrenhemel extends HTMLElement {
       this.s.persoon = t.value;
       return;
     }
+    if (t.dataset.veld === "proefspeaker") {
+      this.s.proefSpeaker = t.value || null;
+      return;
+    }
+    if (t.dataset.veld === "tablet") {
+      if (klaar && t.value) this._tabletKiezen(t.value);
+      return;
+    }
+    if (t.dataset.zoek) {
+      if (!klaar) return this._treffers(t);
+      // Zelf een entity_id getypt en weggeklikt.
+      const ctx = t.dataset.zoek;
+      if (ctx !== "tekst" && this._hass.states[t.value.trim()]) this._kiesEntiteit(ctx, t.value.trim());
+      return;
+    }
     const sb = this._huidig;
     const l = this.s.sel && sb.lichamen[this.s.sel];
     if (t.dataset.lijnals != null) {
@@ -763,10 +1161,25 @@ class TrinitySterrenhemel extends HTMLElement {
       return;
     }
     if (!l) return;
+    if (t.dataset.als && l.regels?.als) {
+      l.regels.als[t.dataset.als] = t.value;
+      this._wijzig();
+      this._naOudeProef();
+      return;
+    }
+    if (t.dataset.entwoord != null) {
+      const e = (l.entiteiten || [])[+t.dataset.entwoord];
+      if (e) e.woord = t.value.trim();
+      this._wijzig();
+      this._naOudeProef();
+      if (klaar) this._zij();
+      return;
+    }
     if (t.dataset.l) {
       const veld = t.dataset.l;
       if (t.type === "checkbox") l[veld] = t.checked;
       else if (veld === "opties") l.opties = t.value.split("\n").map((x) => x.trim()).filter(Boolean);
+      else if (veld === "speaker" && !t.value) delete l.speaker;
       else l[veld] = t.value;
       if (veld === "bron") l.naam = l.naam || this.data.sjablonen.planeten[t.value];
       this._wijzig();
@@ -778,7 +1191,7 @@ class TrinitySterrenhemel extends HTMLElement {
           this._zij();
         }
       }
-      if ((veld === "bron" || veld === "keuze") && klaar) {
+      if (["bron", "keuze", "vorm", "speaker"].includes(veld) && klaar) {
         this._teken();
         this._zij();
       }
@@ -804,6 +1217,7 @@ class TrinitySterrenhemel extends HTMLElement {
   }
 
   async _klik(e) {
+    if (!e.target.closest?.(".zoeker")) this.shadowRoot.querySelectorAll(".treffers.open").forEach((x) => x.classList.remove("open"));
     const t = e.target.closest("button, [data-moment], [data-nieuw], .raak");
     if (!t) {
       // Klik op de lege hemel: niets meer gekozen.
@@ -824,7 +1238,27 @@ class TrinitySterrenhemel extends HTMLElement {
       this._zij();
       return;
     }
+    if (t.dataset.eigenweg != null) {
+      const lijst = (this.data.eigen || []).filter((_, i) => i !== +t.dataset.eigenweg);
+      return this._eigenBewaren(lijst, "Uit de lijst Eigen gehaald");
+    }
+    if (t.dataset.treffer) return this._kiesEntiteit(t.dataset.ctx, t.dataset.treffer);
     if (t.dataset.nieuw) return this._nieuw(t.dataset.nieuw);
+    const gekozen = this.s.sel && this._huidig.lichamen[this.s.sel];
+    if (t.dataset.kleur && gekozen) {
+      gekozen.kleur = t.dataset.kleur;
+      this._wijzig();
+      this._teken();
+      this._zij();
+      return;
+    }
+    if (t.dataset.entweg != null && gekozen) {
+      gekozen.entiteiten.splice(+t.dataset.entweg, 1);
+      this._wijzig();
+      this._teken();
+      this._zij();
+      return;
+    }
     if (t.dataset.logboek) {
       this.s.logboek = true;
       this._kop();
@@ -861,7 +1295,7 @@ class TrinitySterrenhemel extends HTMLElement {
       return this._weergaveBewaar();
     }
     if (t.dataset.alles) {
-      for (const k of ["drift", "adem", "vallend", "twinkel", "draai", "route"]) this.w[k] = t.dataset.alles === "1";
+      for (const k of ["drift", "adem", "vallend", "twinkel", "draai", "route", "bezoekers", "planeten", "fonkel", "einde"]) this.w[k] = t.dataset.alles === "1";
       return this._weergaveBewaar();
     }
     switch (t.dataset.actie) {
@@ -901,6 +1335,34 @@ class TrinitySterrenhemel extends HTMLElement {
         break;
       case "herstel-ja":
         await this._herstel();
+        break;
+      case "ent-erbij":
+        if (gekozen) {
+          gekozen.entiteiten = [...(gekozen.entiteiten || []), { entity_id: "", woord: "" }];
+          this._wijzig();
+          this._zij();
+        }
+        break;
+      case "als-weg":
+        if (gekozen?.regels) {
+          delete gekozen.regels.als;
+          this._wijzig();
+          this._zij();
+        }
+        break;
+      case "eigen-bewaar":
+        if (gekozen) {
+          const kopie = kloon(gekozen);
+          delete kopie.x;
+          delete kopie.y;
+          kopie.eigen_id = kopie.eigen_id || Math.random().toString(36).slice(2, 9);
+          gekozen.eigen_id = kopie.eigen_id;
+          const lijst = [...(this.data.eigen || [])];
+          const plek = lijst.findIndex((e) => e.eigen_id === kopie.eigen_id);
+          if (plek >= 0) lijst[plek] = kopie;
+          else lijst.push(kopie);
+          await this._eigenBewaren(lijst, `${kopie.naam || "Element"} staat in de lijst Eigen`);
+        }
         break;
     }
   }
@@ -951,6 +1413,7 @@ class TrinitySterrenhemel extends HTMLElement {
         persoon: this.s.persoon,
         spreken,
         sterrenbeeld: this._huidig,
+        speaker: this.s.proefSpeaker || null,
       });
       if (uit.fouten) return this._melding(uit.fouten.join(" "), true);
       this.s.proef = uit;
@@ -961,6 +1424,17 @@ class TrinitySterrenhemel extends HTMLElement {
       if (spreken) this._melding(uit.uitkomst || "Uitgesproken");
     } catch (fout) {
       this._melding(`Proef lukte niet: ${fout.message || fout}`, true);
+    }
+  }
+
+  async _tabletKiezen(id) {
+    try {
+      await this._hass.callWS({ type: "trinity_begroeting/tablet", tablet: id });
+      this.data.tablet = id;
+      this._melding("Wandtablet gekozen. De integratie laadt even opnieuw.");
+      this._teken();
+    } catch (fout) {
+      this._melding(`Tablet kiezen lukte niet: ${fout.message || fout}`, true);
     }
   }
 
