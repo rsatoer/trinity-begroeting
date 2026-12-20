@@ -22,7 +22,15 @@ VERSIE = 1
 MOMENTEN = ("ochtend", "middag", "avond", "nacht")
 SOORTEN = ("zon", "nevel", "planeet", "ster", "satelliet")
 KEUZES = ("persoon", "dag", "herkomst", "kans")
-BRONNEN = ("weer", "zon", "verbruik", "herkomst", "planten", "sensoren", "meldingen")
+BRONNEN = ("weer", "zon", "verbruik", "herkomst", "planten", "sensoren", "meldingen", "eigen")
+# Hoe een hemellichaam eruitziet (alleen voor het paneel).
+STERVORMEN = ("fonkel", "straal", "pulsar", "komeet", "hoop")
+STERKLEUREN = ("wit", "blauw", "geel", "rood", "groen", "paars")
+PLANEETVORMEN = ("banden", "ring", "maantje", "maantjes", "wolken", "kraters", "stippen")
+EINDES = ("zwart_gat", "supernova")
+# Het einde van de lijn: waar Trinity spreekt.
+TABLET = "tablet"
+VERGELIJKINGEN = ("is", "niet", "boven", "onder")
 ONDERWERPEN = (
     "zon_advies",
     "energie_week",
@@ -219,6 +227,7 @@ PLANEET_NAMEN = {
     "planten": "Planten",
     "sensoren": "Sensoren",
     "meldingen": "Meldingen",
+    "eigen": "Eigen planeet",
 }
 
 ZON_NAMEN = {"ochtend": "Opgestaan", "middag": "Thuiskomst", "avond": "Thuiskomst", "nacht": "Naar bed"}
@@ -257,12 +266,45 @@ class _Bouwer:
         self.lijnen.append(lijn)
 
 
+# Vorm en kleur van de sterren in de basisvoorbeelden.
+STER_UITERLIJK = {
+    "weerbericht": ("fonkel", "blauw"),
+    "weer_kind": ("fonkel", "blauw"),
+    "vrolijk": ("komeet", "geel"),
+    "grapje": ("komeet", "geel"),
+    "idee": ("komeet", "paars"),
+    "zon_advies": ("fonkel", "geel"),
+    "energie_week": ("fonkel", "groen"),
+    "verbruik": ("fonkel", "groen"),
+    "meldingen": ("fonkel", "rood"),
+    "sensoren": ("fonkel", "rood"),
+    "planten": ("fonkel", "groen"),
+    "thee": ("fonkel", "paars"),
+    "gast": ("fonkel", "wit"),
+}
+
+
+def slug(tekst: str) -> str:
+    """Een naam als variabele: 'Was machine!' → 'was_machine'."""
+    uit = "".join(t if t.isalnum() else "_" for t in str(tekst).lower()).strip("_")
+    while "__" in uit:
+        uit = uit.replace("__", "_")
+    if not uit or uit[0].isdigit():
+        uit = f"p_{uit}"
+    return uit
+
+
 def _ster(sleutel: str, **extra: Any) -> dict[str, Any]:
     basis = STERREN[sleutel]
+    vorm, kleur = STER_UITERLIJK.get(sleutel, ("pulsar" if basis.get("vraag") else "fonkel", "wit"))
+    if basis.get("vraag"):
+        vorm = "pulsar"
     ster = {
         "naam": basis["naam"],
         "tekst": basis["tekst"],
         "reserve": basis.get("reserve", ""),
+        "vorm": vorm,
+        "kleur": kleur,
     }
     for veld in ("regels", "opties", "vraag", "geen_luisteren"):
         if veld in basis:
@@ -280,20 +322,44 @@ def standaard(moment: str, personen: list[PersoonInfo]) -> dict[str, Any]:
     zon = b.voeg("zon", 80, 280, naam=ZON_NAMEN[moment], maan=moment == "nacht")
     wie = b.voeg("nevel", 200, 280, naam="Wie?", keuze="persoon")
     b.lijn(zon, wie)
-    satelliet = b.voeg("satelliet", 860, 280, naam="Speaker van het moment")
+    satelliet = b.voeg("satelliet", 860, 280, naam="Einde", vorm="zwart_gat")
 
     takken: list[tuple[str, list[tuple[str, str | None, str, dict[str, Any]]]]] = []
     for persoon in personen:
         stappen: list[tuple[str, str | None, str, dict[str, Any]]] = []
         if persoon.kind:
-            stappen.append(("ster", None, "", {"naam": "Groet", "tekst": GROET_KIND, "reserve": GROET_RESERVE[moment]}))
+            stappen.append(
+                (
+                    "ster",
+                    None,
+                    "",
+                    {
+                        "naam": "Groet",
+                        "tekst": GROET_KIND,
+                        "reserve": GROET_RESERVE[moment],
+                        "vorm": "hoop",
+                        "kleur": "geel",
+                    },
+                )
+            )
             if moment == "ochtend":
                 stappen.append(("ster", "weer", "weer_kind", {}))
             if moment in ("middag", "avond"):
                 stappen.append(("ster", None, "dag_kind", {}))
         else:
             stappen.append(
-                ("ster", None, "", {"naam": "Groet", "tekst": GROET[moment], "reserve": GROET_RESERVE[moment]})
+                (
+                    "ster",
+                    None,
+                    "",
+                    {
+                        "naam": "Groet",
+                        "tekst": GROET[moment],
+                        "reserve": GROET_RESERVE[moment],
+                        "vorm": "straal",
+                        "kleur": "geel",
+                    },
+                )
             )
             if moment == "ochtend":
                 stappen.append(("ster", "weer", "weerbericht", {}))
@@ -309,7 +375,23 @@ def standaard(moment: str, personen: list[PersoonInfo]) -> dict[str, Any]:
     # Iedereen anders (een gast met een eigen code, of samen naar bed): alleen een korte groet.
     if moment == "nacht":
         takken.append(
-            ("*", [("ster", None, "", {"naam": "Groet", "tekst": GROET["nacht"], "reserve": GROET_RESERVE["nacht"]})])
+            (
+                "*",
+                [
+                    (
+                        "ster",
+                        None,
+                        "",
+                        {
+                            "naam": "Groet",
+                            "tekst": GROET["nacht"],
+                            "reserve": GROET_RESERVE["nacht"],
+                            "vorm": "straal",
+                            "kleur": "geel",
+                        },
+                    )
+                ],
+            )
         )
     else:
         takken.append(("*", [("ster", None, "gast", {})]))
@@ -362,7 +444,7 @@ def controleer(sb: Any) -> list[str]:
     if len(zonnen) != 1:
         fouten.append(f"Er moet precies één zon zijn, er zijn er {len(zonnen)}.")
     if not any(isinstance(v, dict) and v.get("soort") == "satelliet" for v in lichamen.values()):
-        fouten.append("Er moet minstens één satelliet zijn.")
+        fouten.append("Er moet minstens één einde zijn (zwart gat of supernova).")
     for sleutel, lichaam in lichamen.items():
         if not isinstance(lichaam, dict):
             fouten.append(f"{sleutel}: moet een object zijn.")
@@ -370,12 +452,28 @@ def controleer(sb: Any) -> list[str]:
         soort = lichaam.get("soort")
         if soort not in SOORTEN:
             fouten.append(f"{sleutel}: onbekende soort '{soort}'.")
-        elif soort == "ster" and not isinstance(lichaam.get("tekst", ""), str):
-            fouten.append(f"{sleutel}: 'tekst' moet tekst zijn.")
+        elif soort == "ster":
+            if not isinstance(lichaam.get("tekst", ""), str):
+                fouten.append(f"{sleutel}: 'tekst' moet tekst zijn.")
+            als = (lichaam.get("regels") or {}).get("als")
+            if als is not None and (
+                not isinstance(als, dict) or not als.get("entity") or als.get("op") not in VERGELIJKINGEN
+            ):
+                fouten.append(f"{sleutel}: de voorwaarde heeft een entiteit en is/niet/boven/onder nodig.")
+            elif als and als.get("op") in ("boven", "onder") and _getal(als.get("waarde")) is None:
+                fouten.append(f"{sleutel}: bij boven of onder moet de waarde een getal zijn.")
         elif soort == "nevel" and lichaam.get("keuze") not in KEUZES:
             fouten.append(f"{sleutel}: onbekende keuze '{lichaam.get('keuze')}'.")
         elif soort == "planeet" and lichaam.get("bron") not in BRONNEN:
             fouten.append(f"{sleutel}: onbekende bron '{lichaam.get('bron')}'.")
+        elif soort == "planeet" and lichaam.get("bron") == "eigen":
+            entiteiten = lichaam.get("entiteiten")
+            if not isinstance(entiteiten, list) or not entiteiten:
+                fouten.append(f"{sleutel}: een eigen planeet heeft minstens één entiteit nodig.")
+            elif any(not isinstance(e, dict) or not e.get("entity_id") or not e.get("woord") for e in entiteiten):
+                fouten.append(f"{sleutel}: elke entiteit van een eigen planeet heeft een woord nodig.")
+        elif soort == "satelliet" and lichaam.get("vorm", "zwart_gat") not in EINDES:
+            fouten.append(f"{sleutel}: een einde is een zwart gat of een supernova.")
     for i, lijn in enumerate(lijnen):
         if not isinstance(lijn, dict) or lijn.get("van") not in lichamen or lijn.get("naar") not in lichamen:
             fouten.append(f"Lijn {i + 1} verbindt hemellichamen die niet bestaan.")
@@ -459,6 +557,26 @@ def route(sb: dict[str, Any], k: Keuzes) -> list[str]:
             volgende = uit[0]["naar"]
         huidig = volgende
     return pad
+
+
+def _getal(waarde: Any) -> float | None:
+    try:
+        return float(str(waarde).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+
+
+def voldoet(staat: str | None, op: str, waarde: Any) -> bool:
+    """Klopt de voorwaarde van een ster? Onbekend of onbereikbaar telt als nee (behalve bij 'is niet')."""
+    if staat is None or staat in ("unknown", "unavailable"):
+        return op == "niet" and str(waarde).strip().lower() not in ("unknown", "unavailable", "")
+    if op in ("is", "niet"):
+        gelijk = staat.strip().lower() == str(waarde).strip().lower()
+        return gelijk if op == "is" else not gelijk
+    a, b = _getal(staat), _getal(waarde)
+    if a is None or b is None:
+        return False
+    return a > b if op == "boven" else a < b
 
 
 def _minuten(tijd: str | None) -> int | None:

@@ -15,7 +15,8 @@ from homeassistant.helpers.template import Template
 
 from .opslag import Opslag
 from .planeten import LEGE_GEGEVENS, Planeten
-from .sterrenbeelden import Keuzes, kies_optie, route, ster_doet_mee
+from .planeten import waarde_tekst
+from .sterrenbeelden import TABLET, Keuzes, kies_optie, route, ster_doet_mee, voldoet
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,6 +45,8 @@ class Opdracht:
     route: list[dict[str, str]]
     luisteren_bij_vraag: bool
     geen_luisteren: bool
+    # Het einde van de route: "tablet", een media_player, of None (zoals eerder bij het moment ingesteld).
+    speaker: str | None = None
 
 
 def _groet(nu: datetime) -> str:
@@ -90,8 +93,10 @@ class Opdrachtmaker:
                 "huisgenoten": wie.huisgenoten,
                 "huisgenoot": wie.huisgenoten[0] if wie.huisgenoten else "een huisgenoot",
                 "keuze": "",
+                "waarde": lambda entity_id: waarde_tekst(self.hass, str(entity_id)),
             }
         )
+        speaker: str | None = None
 
         stukken: list[str] = []
         reserves: list[str] = []
@@ -110,14 +115,27 @@ class Opdrachtmaker:
                 verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": wie.naam})
             elif soort == "planeet":
                 bron = lichaam.get("bron", "")
-                if bron in opgehaald:
+                sleutel_bron = f"eigen:{sleutel}" if bron == "eigen" else bron
+                if sleutel_bron in opgehaald:
                     continue
-                gegevens, samenvatting = await self.planeten.haal(bron, wie.naam, nu)
+                if bron == "eigen":
+                    gegevens, samenvatting = self.planeten.eigen(lichaam)
+                else:
+                    gegevens, samenvatting = await self.planeten.haal(bron, wie.naam, nu)
                 variabelen.update(gegevens)
-                opgehaald.add(bron)
+                opgehaald.add(sleutel_bron)
                 verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": samenvatting})
             elif soort == "ster":
                 doet_mee, reden = ster_doet_mee(lichaam, nu.weekday(), minuut, kans)
+                als = (lichaam.get("regels") or {}).get("als")
+                if doet_mee and als:
+                    staat = self.hass.states.get(als["entity"])
+                    waarde = staat.state if staat else None
+                    if not voldoet(waarde, als["op"], als.get("waarde", "")):
+                        doet_mee = False
+                        reden = f"{als['entity']} is {waarde}, niet {als['op']} {als.get('waarde', '')}".replace(
+                            " niet niet ", " niet "
+                        )
                 if not doet_mee:
                     verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": f"overgeslagen: {reden}"})
                     continue
@@ -142,7 +160,9 @@ class Opdrachtmaker:
                     reserves.append(reserve)
                 verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": stuk or "zegt nu niets"})
             elif soort == "satelliet":
-                verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": ""})
+                speaker = lichaam.get("speaker") or None
+                waar = "wandtablet" if speaker == TABLET else speaker or "zoals ingesteld bij het moment"
+                verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": waar})
 
         kop = (
             f"Je bent Trinity en begroet {wie.naam}, {PLEK[moment][1 if ' en ' in wie.naam else 0]}. "
@@ -158,4 +178,5 @@ class Opdrachtmaker:
             route=verslag,
             luisteren_bij_vraag=vraag,
             geen_luisteren=geen_luisteren,
+            speaker=speaker,
         )

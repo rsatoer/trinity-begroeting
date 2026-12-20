@@ -117,9 +117,8 @@
           "van": "Van",
           "tot": "Tot",
           "dagen": "Dagen",
-          "speaker": "Speaker (leeg = wandtablet)",
           "muziek_annuleren": "Begroeting vervalt als er muziek speelt",
-          "muziekspeler": "Speler om op muziek te controleren (leeg = de speaker)",
+          "muziekspeler": "Speler om op muziek te controleren als Trinity op de wandtablet praat",
           "luisteren": "Luisteren na de begroeting",
           "pir_minuten": "Maximaal wachten op beweging",
           "tweede_minuten": "Tweede persoon binnen (overgeslagen)",
@@ -127,8 +126,7 @@
           "samen_minuten": "Samen thuiskomen binnen"
         },
         "data_description": {
-          "speaker": "Met de wandtablet krijg je de visual en kan Trinity luisteren.",
-          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt.",
+          "muziekspeler": "De speaker waarop de Trinity-app afspeelt. Waar Trinity praat, kies je aan het einde van de lijn in het paneel Begroetingen.",
           "scherp_minuten": "Geen beweging op tijd? Dan gebeurt er niets, en de volgende deur probeert het opnieuw tot de avond voorbij is."
         }
       },
@@ -138,9 +136,8 @@
           "van": "Van",
           "tot": "Tot",
           "dagen": "Dagen",
-          "speaker": "Speaker (leeg = wandtablet)",
           "muziek_annuleren": "Begroeting vervalt als er muziek speelt",
-          "muziekspeler": "Speler om op muziek te controleren (leeg = de speaker)",
+          "muziekspeler": "Speler om op muziek te controleren als Trinity op de wandtablet praat",
           "luisteren": "Luisteren na de begroeting",
           "pir_minuten": "Maximaal wachten op beweging",
           "tweede_minuten": "Tweede persoon binnen (overgeslagen)",
@@ -148,8 +145,7 @@
           "samen_minuten": "Samen thuiskomen binnen"
         },
         "data_description": {
-          "speaker": "Met de wandtablet krijg je de visual en kan Trinity luisteren.",
-          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt.",
+          "muziekspeler": "De speaker waarop de Trinity-app afspeelt. Waar Trinity praat, kies je aan het einde van de lijn in het paneel Begroetingen.",
           "scherp_minuten": "Geen beweging op tijd? Dan gebeurt er niets, en de volgende deur probeert het opnieuw tot de avond voorbij is."
         }
       },
@@ -159,9 +155,8 @@
           "van": "Van",
           "tot": "Tot",
           "dagen": "Dagen",
-          "speaker": "Speaker (leeg = wandtablet)",
           "muziek_annuleren": "Begroeting vervalt als er muziek speelt",
-          "muziekspeler": "Speler om op muziek te controleren (leeg = de speaker)",
+          "muziekspeler": "Speler om op muziek te controleren als Trinity op de wandtablet praat",
           "luisteren": "Luisteren na de begroeting",
           "pir_minuten": "Maximaal wachten op beweging",
           "tweede_minuten": "Tweede persoon binnen (overgeslagen)",
@@ -169,8 +164,7 @@
           "samen_minuten": "Samen thuiskomen binnen"
         },
         "data_description": {
-          "speaker": "Met de wandtablet krijg je de visual en kan Trinity luisteren.",
-          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt.",
+          "muziekspeler": "De speaker waarop de Trinity-app afspeelt. Waar Trinity praat, kies je aan het einde van de lijn in het paneel Begroetingen.",
           "scherp_minuten": "Geen beweging op tijd? Dan gebeurt er niets, en de volgende deur probeert het opnieuw tot de avond voorbij is."
         }
       },
@@ -180,9 +174,8 @@
           "van": "Van",
           "tot": "Tot",
           "dagen": "Dagen",
-          "speaker": "Speaker (leeg = wandtablet)",
           "muziek_annuleren": "Begroeting vervalt als er muziek speelt",
-          "muziekspeler": "Speler om op muziek te controleren (leeg = de speaker)",
+          "muziekspeler": "Speler om op muziek te controleren als Trinity op de wandtablet praat",
           "luisteren": "Luisteren na de begroeting",
           "pir_minuten": "Maximaal wachten op beweging",
           "tweede_minuten": "Tweede persoon binnen (overgeslagen)",
@@ -190,8 +183,7 @@
           "samen_minuten": "Samen thuiskomen binnen"
         },
         "data_description": {
-          "speaker": "Met de wandtablet krijg je de visual en kan Trinity luisteren.",
-          "muziekspeler": "Bij de wandtablet: de speaker waarop de Trinity-app afspeelt.",
+          "muziekspeler": "De speaker waarop de Trinity-app afspeelt. Waar Trinity praat, kies je aan het einde van de lijn in het paneel Begroetingen.",
           "scherp_minuten": "Geen beweging op tijd? Dan gebeurt er niets, en de volgende deur probeert het opnieuw tot de avond voorbij is."
         }
       }

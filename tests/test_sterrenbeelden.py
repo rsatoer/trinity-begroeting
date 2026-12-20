@@ -37,7 +37,7 @@ def test_ochtend_route_per_persoon():
     assert "Verbruik vertellen" not in salina
     robert = _namen(sb, route(sb, Keuzes(persoon="robert", dag=0)))
     assert "Verbruik vertellen" in robert and "Meldingen voorlezen" in robert
-    assert robert[-1] == "Speaker van het moment"
+    assert robert[-1] == "Einde"
 
 
 def test_onbekende_code_krijgt_alleen_welkom():
@@ -99,5 +99,29 @@ def test_controle_vindt_fouten():
         {"lichamen": {"z": {"soort": "zon"}, "x": {"soort": "komeet"}}, "lijnen": [{"van": "z", "naar": "q"}]}
     )
     assert any("komeet" in f for f in fouten)
-    assert any("satelliet" in f for f in fouten)
+    assert any("einde" in f for f in fouten)
     assert any("Lijn 1" in f for f in fouten)
+
+
+def test_voorwaarde_en_eigen_planeet_controleren() -> None:
+    from custom_components.trinity_begroeting.sterrenbeelden import slug, voldoet
+
+    sb = {
+        "lichamen": {
+            "z": {"soort": "zon"},
+            "p": {"soort": "planeet", "bron": "eigen", "naam": "Was", "entiteiten": [{"entity_id": "sensor.was"}]},
+            "s": {
+                "soort": "ster",
+                "tekst": "x",
+                "regels": {"als": {"entity": "sensor.was", "op": "boven", "waarde": "a"}},
+            },
+            "e": {"soort": "satelliet", "vorm": "komeet"},
+        },
+        "lijnen": [],
+    }
+    fouten = " ".join(controleer(sb))
+    assert "woord" in fouten and "getal" in fouten and "zwart gat" in fouten
+    assert voldoet("21,5", "boven", "20") and not voldoet("19", "boven", "20")
+    assert voldoet("Klaar", "is", "klaar") and voldoet("unavailable", "niet", "klaar")
+    assert not voldoet("unavailable", "is", "klaar")
+    assert slug("Was machine!") == "was_machine" and slug("2e") == "p_2e"

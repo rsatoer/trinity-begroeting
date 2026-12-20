@@ -80,8 +80,18 @@ In de zijbalk staat **Begroetingen** (alleen voor beheerders). Daar pas je de st
   (Jinja). Daaronder dagen, tijden, kans en of Trinity daarna luistert.
 - **Proefbegroeting** laat de route oplichten en toont de opdracht voor Trinity, ook met wijzigingen die nog
   niet zijn opgeslagen. **Laat horen** spreekt hem echt uit. Niets werkt mee voordat je op **Opslaan** drukt.
+- Het **einde** van een lijn is een zwart gat of een supernova. Daar kies je waar Trinity spreekt: de wandtablet
+  of een speaker. Elke tak mag een eigen einde hebben. Alleen de wandtablet laat de visual zien en kan luisteren.
+- **Eigen sterren en planeten**: onder **Eigen** maak je een nieuwe ster of planeet. Een eigen planeet haalt
+  entiteiten uit Home Assistant, elk onder een kort woord (`{{ wasmachine.status }}`). In een ster voeg je de stand
+  van een entiteit in (`{{ waarde('sensor.buiten') }}`) en zet je een voorwaarde ("alleen als … is / is niet /
+  hoger dan / lager dan …"). **Bewaar als eigen** zet hem in de lijst, voor elk moment.
+- Elke ster en planeet heeft een vorm en kleur (fonkelster, stralende ster, pulsar, komeet, sterrenhoop; banden,
+  ring, maantjes, wolken, kraters, stippen).
+- In de proefkaart kies je bij **Uitspreken op** een andere speaker om op te testen.
 - Met het tandwiel zet je de bewegende hemel (sterren, nevels, vallende sterren, het stelsel van Trinity) aan
-  of uit, en herstel je een moment naar het basisvoorbeeld.
+  of uit (ook draaiende planeten, fonkelende sterren, het bewegende einde en af en toe een satelliet, spaceshuttle
+  of ufo), kies je de wandtablet, en herstel je een moment naar het basisvoorbeeld.
 
 ### Logboek
 

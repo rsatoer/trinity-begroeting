@@ -111,6 +111,29 @@ def duur_tekst(minuten: int) -> str:
     return f"{tekst} uur"
 
 
+AAN_UIT = {
+    "on": "aan",
+    "off": "uit",
+    "unavailable": "onbereikbaar",
+    "unknown": "onbekend",
+    "home": "thuis",
+    "not_home": "weg",
+    "open": "open",
+    "closed": "dicht",
+}
+
+
+def waarde_tekst(hass: HomeAssistant, entity_id: str) -> str:
+    """De stand van een entiteit zoals je hem uitspreekt: '21.5 °C', 'aan', 'klaar'."""
+    staat = hass.states.get(entity_id)
+    if staat is None:
+        return "onbekend"
+    eenheid = staat.attributes.get("unit_of_measurement")
+    if _getal(staat.state) is not None:
+        return f"{staat.state} {eenheid}".strip() if eenheid else staat.state
+    return AAN_UIT.get(staat.state, staat.state)
+
+
 def _kap(lijst: list[str]) -> list[str]:
     if len(lijst) <= MAX_LIJST:
         return lijst
@@ -145,6 +168,18 @@ class Planeten:
             return None
         staat = self.hass.states.get(entity_id)
         return _getal(staat.state) if staat else None
+
+    def eigen(self, lichaam: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        """Een eigen planeet: zelfgekozen entiteiten, elk onder een eigen woord."""
+        from .sterrenbeelden import slug
+
+        waarden = {
+            slug(e["woord"]): waarde_tekst(self.hass, e["entity_id"])
+            for e in lichaam.get("entiteiten") or []
+            if e.get("entity_id") and e.get("woord")
+        }
+        samenvatting = ", ".join(f"{w} = {t}" for w, t in waarden.items()) or "geen entiteiten"
+        return {slug(lichaam.get("naam") or "eigen"): waarden}, samenvatting
 
     async def haal(self, bron: str, persoon: str, nu: datetime) -> tuple[dict[str, Any], str]:
         """De gegevens voor de sterren (variabelen) en een korte samenvatting voor de proefbegroeting."""
