@@ -5,6 +5,7 @@ proefbegroeting:
       selector:
         select:
           translation_key: moment
+          custom_value: true
           options:
             - ochtend
             - middag

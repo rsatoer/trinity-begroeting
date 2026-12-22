@@ -31,6 +31,20 @@ const PLANEETUITLEG = {
   sensoren: "Sensoren die niet reageren of een bijna lege batterij hebben.",
   meldingen: "Meldingen in Home Assistant en storingen die aan staan.",
 };
+const TRIGGERNAAM = {
+  opstaan: "Opstaan",
+  thuis: "Thuiskomen",
+  bed: "Naar bed",
+  entiteit: "Een entiteit verandert",
+  tijd: "Een vaste tijd",
+};
+const TRIGGERUITLEG = {
+  opstaan: "Telefoon van de lader, dan beweging, en alarm uit als het aan stond. Gaat in deze tijd voor Ochtend.",
+  thuis: "Alarm uit met een eigen code, of thuis via de telefoon, dan een deur, dan beweging. Gaat in deze tijd voor Middag en Avond.",
+  bed: "Het alarm gaat op Thuis terwijl de telefoon aan de lader ligt. Gaat in deze tijd voor Nacht.",
+  entiteit: "Bijvoorbeeld de wasmachine wordt klaar, of er gaat een deurbel.",
+  tijd: "Trinity vertelt het op deze tijd aan wie er thuis is.",
+};
 const NEVELHINT = {
   persoon: "De naam van een persoon, meerdere met komma's. * = iedereen anders.",
   dag: "Dagen, zoals za,zo. * = de andere dagen.",
@@ -222,6 +236,122 @@ const BEZOEKER_SVG = {
   ufo: `<svg width="50" height="34" viewBox="0 0 50 34"><path d="M17 26 L33 26 L40 34 L10 34Z" fill="rgba(170,255,200,.18)" class="straal-ufo"/><ellipse cx="25" cy="13" rx="9" ry="8" fill="rgba(170,230,255,.75)"/><ellipse cx="25" cy="20" rx="23" ry="6.5" fill="#9AA6BF"/><ellipse cx="25" cy="18.5" rx="23" ry="5" fill="#C9D2E3"/><circle cx="10" cy="20" r="1.6" fill="#FFD27A" class="knipper"/><circle cx="25" cy="23" r="1.6" fill="#7FE0C4" class="knipper" style="animation-delay:.3s"/><circle cx="40" cy="20" r="1.6" fill="#FF8AC8" class="knipper" style="animation-delay:.6s"/></svg>`,
 };
 
+// ------------------------------------------------------------------ nevels
+
+const NEVELVORM = { persoon: "vlinder", dag: "ring", herkomst: "zuilen", kans: "spiraal" };
+const NEVELKLEUR = { persoon: "paars", dag: "blauw", herkomst: "geel", kans: "rood" };
+const VORMNAAM_NEVEL = { vlinder: "Vlindernevel", ring: "Ringnevel", zuilen: "Zuilennevel", spiraal: "Spiraalnevel" };
+// Buitenkant, midden, tweede gas en kern.
+const NEVELPALET = {
+  paars: [[70, 40, 170], [170, 95, 245], [255, 105, 195], [255, 236, 252]],
+  blauw: [[20, 60, 160], [70, 145, 255], [60, 230, 215], [232, 250, 255]],
+  geel: [[120, 65, 20], [240, 170, 70], [90, 200, 130], [255, 247, 220]],
+  rood: [[120, 20, 50], [240, 75, 80], [255, 165, 70], [255, 240, 222]],
+  groen: [[10, 85, 75], [55, 200, 130], [130, 180, 255], [235, 255, 242]],
+  wit: [[70, 85, 130], [165, 185, 225], [225, 205, 245], [255, 255, 255]],
+};
+const vormNevel = (l) => (VORMNAAM_NEVEL[l.vorm] ? l.vorm : NEVELVORM[l.keuze] || "vlinder");
+const kleurNevel = (l) => (NEVELPALET[l.kleur] ? l.kleur : NEVELKLEUR[l.keuze] || "paars");
+
+const _nevels = {};
+// Tekent een nevel één keer als plaatje (ruis in lagen), daarna komt hij uit het geheugen.
+function nevelBeeld(vorm, kleur) {
+  const sleutel = `${vorm}-${kleur}`;
+  if (_nevels[sleutel]) return _nevels[sleutel];
+  const W = 340, H = 230;
+  const pal = NEVELPALET[kleur];
+  const hash = (x, y, z) => {
+    let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const ruis = (x, y, z) => {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    let fx = x - xi, fy = y - yi;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+    const a = hash(xi, yi, z), b = hash(xi + 1, yi, z), c = hash(xi, yi + 1, z), d = hash(xi + 1, yi + 1, z);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  };
+  const wolk = (x, y, z, n = 5) => {
+    let s = 0, g = 0.5;
+    for (let i = 0; i < n; i++) {
+      s += g * ruis(x, y, z + i);
+      x = x * 2.03 + 11.3;
+      y = y * 2.03 + 5.7;
+      g *= 0.5;
+    }
+    return s;
+  };
+  const g2 = (d, b) => Math.exp(-(d * d) / (b * b));
+  const zaad = { vlinder: 11, ring: 23, zuilen: 37, spiraal: 51 }[vorm];
+  // Hoe dicht het gas is op (u, v), en hoe dicht bij de kern.
+  const dichtheid = (u, v) => {
+    const r = Math.hypot(u, v), h = Math.atan2(v, u);
+    if (vorm === "ring") return [g2(r - 0.56, 0.17) + 0.28 * g2(r, 0.42), g2(r - 0.52, 0.07) * 0.6 + g2(r, 0.1)];
+    if (vorm === "spiraal") {
+      const arm = Math.pow(0.5 + 0.5 * Math.cos(2 * h - 7.5 * Math.pow(r, 0.7)), 1.6);
+      return [(0.2 + arm) * g2(r, 0.62) * 1.15, g2(r, 0.2)];
+    }
+    if (vorm === "zuilen") {
+      let z = 0;
+      for (const [x, top, b] of [[-0.42, -0.45, 0.13], [-0.05, -0.7, 0.16], [0.34, -0.25, 0.13]]) {
+        const breed = b * (1 + 0.5 * (v - top));
+        const op = 1 / (1 + Math.exp(-(v - top) * 14));
+        z = Math.max(z, g2(u - x - 0.08 * Math.sin(v * 4), breed) * op);
+      }
+      return [(z + 0.32 * g2(r, 0.6)) * g2(v - 0.1, 0.85) * 1.1, z * g2(v + 0.4, 0.3)];
+    }
+    const vleugel = Math.abs(Math.cos(h));
+    return [Math.pow(vleugel, 1.5) * g2(r - 0.36, 0.36) * 1.25 + 0.6 * g2(r, 0.24), g2(r, 0.18)];
+  };
+  const meng = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
+  const lagen = [0, 1].map((laag) => {
+    const doek = document.createElement("canvas");
+    doek.width = W;
+    doek.height = H;
+    const ctx = doek.getContext("2d");
+    const beeld = ctx.createImageData(W, H);
+    const z = zaad + laag * 100;
+    for (let y = 0, i = 0; y < H; y++) {
+      for (let x = 0; x < W; x++, i += 4) {
+        const u = (x / W) * 2 - 1, v = ((y / H) * 2 - 1) * 0.95;
+        // De vorm zelf door ruis laten vervormen, dan rafelt hij.
+        const wx = wolk(u * 2.4 + 9, v * 2.4, z, 4) - 0.47, wy = wolk(u * 2.4, v * 2.4 + 17, z + 7, 4) - 0.47;
+        const [d, kern] = dichtheid(u + wx * 0.62, v + wy * 0.62);
+        const gas = wolk(u * 3.4 + wx * 2.5, v * 3.4 + wy * 2.5, z + 20);
+        const draad = 1 - Math.abs(2 * wolk(u * 4.5 + wx * 3, v * 4.5 + wy * 3, z + 40) - 1);
+        const stof = wolk(u * 3 - wy * 3, v * 3 + wx * 3, z + 60, 4);
+        let a = d * (0.25 + 1.35 * gas) * (0.55 + 0.6 * Math.pow(draad, 5));
+        a *= 1 - 0.78 * Math.max(0, Math.min(1, (stof - 0.52) * 6)) * (1 - kern);
+        // Zacht uitlopen naar de rand van het plaatje.
+        a *= Math.max(0, Math.min(1, (1 - Math.max(Math.abs(u), Math.abs(v) / 0.95)) * 5));
+        const t = Math.max(0, Math.min(1, a * 1.15));
+        const tweede = Math.max(0, Math.min(1, (wolk(u * 1.8 + 31, v * 1.8, z + 80, 3) - 0.38) * 5));
+        const licht = Math.min(1, kern * 0.8 + Math.pow(draad, 10) * d * 0.35);
+        for (let k = 0; k < 3; k++) {
+          const gasKleur = meng(pal[1][k], pal[2][k], laag ? 1 - tweede : tweede);
+          beeld.data[i + k] = meng(meng(pal[0][k], gasKleur, t * 1.8), pal[3][k], licht);
+        }
+        beeld.data[i + 3] = 255 * Math.min(1, t * (laag ? 0.6 : 1));
+      }
+    }
+    ctx.putImageData(beeld, 0, 0);
+    // Jonge sterren in het gas.
+    for (let n = 0; n < (laag ? 9 : 16); n++) {
+      const x = W * (0.16 + 0.68 * hash(n, 3, z)), y = H * (0.18 + 0.64 * hash(n, 5, z)), s = 0.7 + 1.5 * hash(n, 7, z) ** 3;
+      const gloed = ctx.createRadialGradient(x, y, 0, x, y, s * 4);
+      gloed.addColorStop(0, "rgba(255,255,255,.95)");
+      gloed.addColorStop(0.25, "rgba(255,255,255,.45)");
+      gloed.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = gloed;
+      ctx.fillRect(x - s * 4, y - s * 4, s * 8, s * 8);
+    }
+    return doek.toDataURL("image/png");
+  });
+  return (_nevels[sleutel] = lagen);
+}
+
 const STIJL = `
 :host{display:block;height:100%;--nacht:#050A18;--paneel:#0A1229;--rand:#18264A;--tekst:#E6EEFF;--zacht:#9DB3DA;--ijs:#8FD3FF;--goud:#FFD27A}
 *{box-sizing:border-box}
@@ -234,8 +364,8 @@ button{cursor:pointer}
 .titel .sub{font-size:12px;color:var(--zacht)}
 .menu{display:none;width:40px;height:40px;border-radius:12px;border:1px solid #2B3F73;background:transparent}
 .narrow .menu{display:block}
-.tabs{display:flex;gap:4px;padding:4px;border-radius:999px;background:#0C1530;border:1px solid #1C2B52}
-.tab{height:34px;padding:0 14px;border-radius:999px;border:0;background:transparent;color:var(--zacht);font-weight:500;position:relative}
+.tabs{max-width:100%;overflow-x:auto;scrollbar-width:none;display:flex;gap:4px;padding:4px;border-radius:999px;background:#0C1530;border:1px solid #1C2B52}
+.tab{flex:0 0 auto;white-space:nowrap;height:34px;padding:0 14px;border-radius:999px;border:0;background:transparent;color:var(--zacht);font-weight:500;position:relative}
 .tab.aan{background:#1E3266;color:#fff}
 .tab .punt{position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--goud)}
 .ruimte{flex:1 1 20px}
@@ -258,7 +388,7 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .la .uitleg{font-size:12px;color:var(--zacht);line-height:1.4}
 .ik{width:12px;height:12px;border-radius:50%;flex:0 0 12px}
 .ik.ster{width:5px;height:5px;margin:0 3.5px;background:#fff;box-shadow:0 0 6px 2px rgba(190,225,255,.9);flex:0 0 5px}
-.ik.nevel{width:14px;height:9px;flex:0 0 14px;background:radial-gradient(ellipse,rgba(200,160,255,.95),rgba(124,92,220,.3) 70%)}
+.ik.nevel{width:24px;height:16px;flex:0 0 24px;margin:0 -4px 0 -6px;border-radius:0;background-size:cover;background-position:center}
 .ik.sat{border-radius:2px;width:12px;height:6px;background:linear-gradient(90deg,#5E9BEA 30%,#CFE3FF 30% 70%,#5E9BEA 70%)}
 .hemel{flex:999 1 440px;min-width:0;position:relative;border-radius:20px;border:1px solid var(--rand);overflow:hidden;background:#070D1F;min-height:560px}
 .lagen{position:absolute;inset:0;pointer-events:none;overflow:hidden}
@@ -289,7 +419,7 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .logboek{display:none;flex:1;flex-direction:column;gap:12px;min-width:0}
 .logmodus .la,.logmodus .hemel,.logmodus .zij,.logmodus .kop label,.logmodus [data-actie=proef],.logmodus [data-actie=bewaar],.logmodus [data-actie=inst]{display:none}
 .logmodus .logboek{display:flex}
-.tab.logtab{margin-left:6px}
+.tab.logtab{margin-left:6px;position:sticky;right:0}.tab.logtab:not(.aan){background:#0C1530}
 .logbalk{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;background:var(--paneel);border:1px solid var(--rand)}
 .legenda{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--zacht)}
 .legenda span{display:inline-flex;align-items:center;gap:6px}
@@ -304,6 +434,7 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .regel .ent{grid-column:3;font:11.5px ui-monospace,Menlo,Consolas,monospace;color:#7F95C2;word-break:break-all}
 .regel.overgeslagen .tekst{color:#C3CCE0}.regel.fout .tekst{color:#FFB3B3}.regel.begroet .tekst{color:#C9F5E4}
 .leeg{padding:24px;color:var(--zacht);font-size:14px}
+@media (min-width:900px){.kop{flex-wrap:nowrap}.tabs{flex:0 1 auto;min-width:0}.titel,.kop label,.kop .knop{flex:0 0 auto}.ruimte{flex:1 1 0}}
 @media (max-width:1250px){.app{padding:12px 14px 14px}.kop{gap:10px 12px}.titel .sub,.kop .lbl{display:none}.titel h1{font-size:19px}.tab{padding:0 11px}.la{flex-basis:170px;padding:12px}.knop{padding:0 13px}}
 @media (max-width:820px){.la{flex:1 1 100%;max-height:none;flex-direction:row;flex-wrap:wrap}.la>div{flex:1 1 160px}.zij{max-width:none;max-height:none}}
 @media (prefers-reduced-motion:reduce){.rm .laag,.rm .wolk,.rm .vallend,.rm .tw,.rm .armen,.rm .route,.rm .lichaam *{animation:none!important}}
@@ -383,8 +514,19 @@ svg{overflow:visible}
 .la li .weg{margin-left:auto;width:22px;height:22px;border-radius:50%;border:0;background:transparent;color:#7F95C2;font-size:15px;line-height:1}
 .la li .weg:hover{background:#26355E;color:#fff}
 .la li.nieuw{background:transparent;border:1px dashed #2B3F73;color:#A9C9F5}
-.nevel{width:120px;height:72px;border-radius:50%;background:radial-gradient(ellipse at 50% 50%,rgba(214,180,255,.75),rgba(140,100,235,.38) 45%,rgba(90,60,190,.08) 72%,transparent 74%);color:#fff;font-weight:600;font-size:14px}
-.nevel .naam{display:none}
+.nevel{width:170px;height:112px}
+.nevel .gas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;will-change:transform,opacity}
+.nevel .kerngloed{position:absolute;left:50%;top:50%;width:64px;height:40px;margin:-20px 0 0 -32px;border-radius:50%;pointer-events:none;opacity:.35}
+.nevel b{position:relative;font-weight:600;font-size:14px;color:#fff;pointer-events:none;text-shadow:0 0 3px #050A18,0 0 8px #050A18,0 1px 12px #050A18}
+.nevel .haak{right:2px}
+@keyframes gas1{0%,100%{transform:rotate(-2deg) scale(1)}50%{transform:rotate(2.5deg) scale(1.05)}}
+@keyframes gas2{0%,100%{transform:rotate(4deg) scale(1.08);opacity:.65}50%{transform:rotate(-5deg) scale(.98);opacity:1}}
+@keyframes kerngloed{0%,100%{opacity:.2}50%{opacity:.6}}
+.anim-gas .gas.a{animation:gas1 26s ease-in-out infinite}.anim-gas .gas.b{animation:gas2 19s ease-in-out infinite}.anim-gas .kerngloed{animation:kerngloed 7s ease-in-out infinite}
+.tab.plus{padding:0 12px;font-size:18px;color:var(--ijs)}
+.fouten{padding:10px 12px;border-radius:10px;background:#3A1520;border:1px solid #7A2E3A;color:#FFB3BF;font-size:13px;line-height:1.45}
+.let{padding:9px 11px;border-radius:10px;background:#14110A;border:1px solid #5A4416;color:#FFE2A0;font-size:12.5px;line-height:1.45}
+.schuif-in{display:flex;align-items:center;gap:10px}.schuif-in input{flex:1;min-width:0;accent-color:#FFD27A}.schuif-in output{width:44px;text-align:right;color:var(--tekst);font-variant-numeric:tabular-nums}
 .satelliet .naam{color:#FFD9A0;font-weight:500}
 .zij{flex:1 1 280px;max-width:400px;display:flex;flex-direction:column;gap:14px;overflow:auto;max-height:calc(100vh - 110px)}
 .kaart{padding:16px;border-radius:16px;background:var(--paneel);border:1px solid var(--rand);display:flex;flex-direction:column;gap:12px}
@@ -510,7 +652,7 @@ class TrinitySterrenhemel extends HTMLElement {
       .map(([k, n]) => `<li draggable="true" data-nieuw="ster:${k}"><span class="ik ster"></span>${esc(n)}</li>`)
       .join("");
     const nevels = Object.entries(d.nevels)
-      .map(([k, n]) => `<li draggable="true" data-nieuw="nevel:${k}"><span class="ik nevel"></span>${esc(n)}</li>`)
+      .map(([k, n]) => `<li draggable="true" data-nieuw="nevel:${k}"><span class="ik nevel" style="background-image:url(${nevelBeeld(NEVELVORM[k] || "vlinder", NEVELKLEUR[k] || "paars")[0]})"></span>${esc(n)}</li>`)
       .join("");
     const eigen = (this.data.eigen || [])
       .map((e, i) => `<li draggable="true" data-nieuw="eigen:${i}">${e.soort === "planeet" ? ik(kleurPlaneet(e)) : `<span class="ik ster" style="background:${kleurSter(e)[0]}"></span>`}${esc(e.naam || "Eigen")}<button class="weg" data-eigenweg="${i}" title="Uit de lijst halen" aria-label="Uit de lijst halen">×</button></li>`)
@@ -585,6 +727,13 @@ class TrinitySterrenhemel extends HTMLElement {
     });
     const podium = r.querySelector(".podium");
     podium.addEventListener("pointerdown", (e) => this._omlaag(e));
+    // Veel tabbladen: met het muiswiel opzij schuiven.
+    r.querySelector(".tabs").addEventListener("wheel", (e) => {
+      const t = e.currentTarget;
+      if (t.scrollWidth <= t.clientWidth) return;
+      e.preventDefault();
+      t.scrollLeft += e.deltaY || e.deltaX;
+    }, { passive: false });
     this._waarnemer = new ResizeObserver(() => this._pas());
     this._waarnemer.observe(hemel);
     window.addEventListener("pointermove", (this._beweegFn = (e) => this._beweeg(e)));
@@ -649,6 +798,7 @@ class TrinitySterrenhemel extends HTMLElement {
     h.classList.toggle("anim-pl", !!w.planeten);
     h.classList.toggle("anim-fk", !!w.fonkel);
     h.classList.toggle("anim-ei", !!w.einde);
+    h.classList.toggle("anim-gas", !!w.gas);
   }
 
   // ------------------------------------------------------------------ kop
@@ -656,12 +806,12 @@ class TrinitySterrenhemel extends HTMLElement {
   _kop() {
     const r = this.shadowRoot;
     r.querySelector(".tabs").innerHTML =
-      MOMENTEN.map(
-        (m) => `<button class="tab ${m === this.s.moment && !this.s.logboek ? "aan" : ""}" data-moment="${m}">${MOMENTNAAM[m]}${this.gewijzigd.has(m) ? '<span class="punt"></span>' : ""}</button>`
-      ).join("") + `<button class="tab logtab ${this.s.logboek ? "aan" : ""}" data-logboek="1">Logboek</button>`;
+      [...MOMENTEN, ...Object.keys(this.data.momenten).filter((m) => !MOMENTNAAM[m])].map(
+        (m) => `<button class="tab ${m === this.s.moment && !this.s.logboek ? "aan" : ""}" data-moment="${m}">${esc(this._mn(m))}${this.gewijzigd.has(m) ? '<span class="punt"></span>' : ""}</button>`
+      ).join("") + `<button class="tab plus" data-actie="moment-nieuw" aria-label="Nieuw moment" title="Nieuw moment">+</button><button class="tab logtab ${this.s.logboek ? "aan" : ""}" data-logboek="1">Logboek</button>`;
     r.querySelector(".app").classList.toggle("logmodus", !!this.s.logboek);
     const namen = [...this.data.personen.map((p) => p.naam), "Gast"];
-    if (this.s.moment === "nacht" && this.data.personen.filter((p) => !p.kind).length > 1) {
+    if ((this.s.moment === "nacht" || ["bed", "entiteit", "tijd"].includes(this.data.momenten[this.s.moment]?.trigger)) && this.data.personen.filter((p) => !p.kind).length > 1) {
       namen.push(this.data.personen.filter((p) => !p.kind).map((p) => p.naam).join(" en "));
     }
     if (!namen.includes(this.s.persoon)) this.s.persoon = namen[0];
@@ -692,8 +842,8 @@ class TrinitySterrenhemel extends HTMLElement {
     this._pas();
     const mo = this.data.momenten[this.s.moment] || {};
     const route = new Set(this.s.proef?.route?.map((r) => r.id) || []);
-    let html = `<div class="sbnaam">${MOMENTNAAM[this.s.moment]}</div>
-      <div class="sbtijd">${esc((mo.van || "").slice(0, 5))} – ${esc((mo.tot || "").slice(0, 5))} · ${esc((mo.dagen || DAGEN).join(" "))}</div>
+    let html = `<div class="sbnaam">${esc(this._mn(this.s.moment))}</div>
+      <div class="sbtijd">${esc(this._wanneer(mo))}</div>
       <svg class="lijnen" width="${W}" height="${H}"></svg>`;
     for (const [id, l] of Object.entries(L)) html += this._lichaam(id, l, route.has(id));
     podium.innerHTML = html;
@@ -710,6 +860,119 @@ class TrinitySterrenhemel extends HTMLElement {
     return oud ? naam(oud) : tabletNaam();
   }
 
+  _nevel(l) {
+    const kleur = kleurNevel(l), [a, b] = nevelBeeld(vormNevel(l), kleur), k = NEVELPALET[kleur][3].join(",");
+    return `<img class="gas a" src="${a}" alt="" draggable="false"><img class="gas b" src="${b}" alt="" draggable="false"><span class="kerngloed" style="background:radial-gradient(ellipse,rgba(${k},.8),rgba(${k},0) 70%)"></span>`;
+  }
+
+  // ------------------------------------------------------------------ momenten
+
+  _mn(m) {
+    return MOMENTNAAM[m] || this.data.momenten[m]?.naam || m;
+  }
+
+  _isEigen(m = this.s.moment) {
+    return !MOMENTNAAM[m];
+  }
+
+  _wanneer(mo) {
+    const dagen = (mo.dagen || DAGEN).join(" ");
+    if (mo.trigger === "tijd") return `om ${mo.tijd} · ${dagen}`;
+    return `${(mo.van || "").slice(0, 5)} – ${(mo.tot || "").slice(0, 5)} · ${dagen}`;
+  }
+
+  _formulierVoor(m) {
+    const mo = m ? this.data.momenten[m] : {};
+    return {
+      sleutel: m || null,
+      naam: mo.naam || "",
+      trigger: mo.trigger || "thuis",
+      van: (mo.van || "08:00").slice(0, 5),
+      tot: mo.trigger === "tijd" ? "22:00" : (mo.tot || "22:00").slice(0, 5),
+      tijd: mo.tijd || "18:00",
+      dagen: [...(mo.dagen || DAGEN)],
+      herhaal: mo.herhaal || "dag",
+      entity: mo.entity || "",
+      op: mo.op || "is",
+      waarde: mo.waarde || "",
+      wie: [...(mo.wie || [])],
+      muziek_annuleren: mo.muziek_annuleren !== false,
+      luisteren: mo.luisteren || "bij_vraag",
+    };
+  }
+
+  _momentkaart() {
+    const f = this.s.mf;
+    const metWie = f.trigger === "entiteit" || f.trigger === "tijd";
+    const st = f.entity && this._hass.states[f.entity];
+    return `<div class="kaart"><div class="klein">${f.sleutel ? "Eigen moment" : "Nieuw moment"}</div><h2>${esc(f.naam || "Hoe heet het?")}</h2>
+      ${this.s.mfFouten?.length ? `<div class="fouten">${this.s.mfFouten.map(esc).join("<br>")}</div>` : ""}
+      <label class="veld">Naam<input type="text" maxlength="40" data-mf="naam" placeholder="Lunch" value="${esc(f.naam)}"></label>
+      <label class="veld">Begint met<select data-mf="trigger">${Object.entries(TRIGGERNAAM).map(([k, n]) => `<option value="${k}" ${k === f.trigger ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <div class="klein">${TRIGGERUITLEG[f.trigger]}</div>
+      ${f.trigger === "entiteit" ? `<div class="veld">Entiteit<div class="rij">${this._zoekveld("moment", f.entity)}</div></div>
+        <div class="rij"><select data-mf="op" aria-label="Hoe verandert hij">${Object.entries({ is: "wordt", niet: "is niet meer", boven: "komt boven", onder: "zakt onder", verandert: "verandert (elke keer)" }).map(([k, n]) => `<option value="${k}" ${k === f.op ? "selected" : ""}>${n}</option>`).join("")}</select>
+        ${f.op !== "verandert" ? `<input type="text" style="width:110px" data-mf="waarde" aria-label="Waarde" placeholder="klaar" value="${esc(f.waarde)}">` : ""}</div>
+        ${st ? `<div class="klein">Nu: ${esc(st.state)}. Gebruik de stand zoals Home Assistant hem schrijft, bijvoorbeeld on of off.</div>` : ""}` : ""}
+      ${f.trigger === "tijd" ? `<label class="veld">Tijd<input type="time" data-mf="tijd" value="${esc(f.tijd)}"></label>` : `<div class="rij"><label class="veld">Van<input type="time" data-mf="van" value="${esc(f.van)}"></label><label class="veld">Tot<input type="time" data-mf="tot" value="${esc(f.tot)}"></label></div>`}
+      <div class="veld">Dagen<div class="rij">${DAGEN.map((d) => `<label class="dag"><input type="checkbox" data-mfdag="${d}" ${f.dagen.includes(d) ? "checked" : ""}>${d}</label>`).join("")}</div></div>
+      ${metWie ? `<div class="veld">Voor wie (niets gekozen = wie er thuis is)<div class="rij">${this.data.personen.map((p) => `<label class="dag"><input type="checkbox" data-mfwie="${esc(p.naam)}" ${f.wie.includes(p.naam) ? "checked" : ""}>${esc(p.naam)}</label>`).join("")}</div></div>` : ""}
+      <label class="veld">Hoe vaak<select data-mf="herhaal"><option value="dag" ${f.herhaal === "dag" ? "selected" : ""}>Eén keer per dag per persoon</option><option value="elke" ${f.herhaal === "elke" ? "selected" : ""}>Elke keer</option></select></label>
+      <label class="dag"><input type="checkbox" data-mf="muziek_annuleren" ${f.muziek_annuleren ? "checked" : ""}> Vervalt als er muziek speelt</label>
+      <label class="dag"><input type="checkbox" data-mf="luisteren" ${f.luisteren !== "nooit" ? "checked" : ""}> Luisteren na een vraag (wandtablet)</label>
+      <div class="rij"><button class="knop goud" data-actie="moment-bewaar">${f.sleutel ? "Moment bewaren" : "Moment maken"}</button><button class="knop" data-actie="moment-sluit">Annuleren</button></div>
+      ${f.sleutel ? `<div class="rij">${this.s.bevestigWeg ? `<button class="knop rood" data-actie="moment-weg-ja">Ja, weggooien</button><button class="knop" data-actie="moment-weg-nee">Toch niet</button>` : `<button class="knop rood" data-actie="moment-weg">Moment weggooien…</button>`}</div>` : ""}
+    </div>`;
+  }
+
+  async _momentBewaar(weg = false) {
+    const { sleutel, ...moment } = this.s.mf;
+    try {
+      const uit = await this._hass.callWS({ type: "trinity_begroeting/moment", sleutel, moment, weg });
+      if (!uit.bewaard) {
+        this.s.mfFouten = uit.fouten;
+        return this._zij();
+      }
+      const oud = this.data.momenten[sleutel]?.naam;
+      this.data.momenten = uit.momenten;
+      this.s.mf = this.s.mfFouten = null;
+      this.s.proef = null;
+      if (weg) {
+        delete this.sb[sleutel];
+        this.gewijzigd.delete(sleutel);
+        this.s.moment = "ochtend";
+      } else {
+        if (!this.sb[uit.sleutel]) {
+          this.sb[uit.sleutel] = uit.sterrenbeeld;
+          this.data.aangepast[uit.sleutel] = false;
+        } else {
+          // Eigen, nog niet opgeslagen wijzigingen in de hemel blijven staan; alleen de zon krijgt de nieuwe naam.
+          for (const l of Object.values(this.sb[uit.sleutel].lichamen)) if (l.soort === "zon" && l.naam === oud) l.naam = moment.naam.trim();
+        }
+        this.s.moment = uit.sleutel;
+      }
+      this.s.sel = this.s.lijn = null;
+      this._kop();
+      this._teken();
+      this._zij();
+      this._melding(weg ? "Moment weggegooid" : "Moment bewaard");
+    } catch (fout) {
+      this._melding(`Dat lukte niet: ${fout.message || fout}`, true);
+    }
+  }
+
+  // Waarschuwen als een einde wil terugvallen op een geheugen dat de zon niet vult.
+  _volumeLet() {
+    const L = Object.values(this._huidig.lichamen);
+    const zon = L.find((l) => l.soort === "zon");
+    const fout = zon?.volume != null && zon.onthouden === false && L.some((l) => l.soort === "satelliet" && l.speaker !== "tablet" && (l.volume_na || "geheugen") === "geheugen");
+    return fout ? '<div class="let">De zon onthoudt het volume niet, maar een einde wil terug naar het geheugen. Het volume blijft dan staan zoals tijdens de begroeting. Zet onthouden aan, of kies bij het einde een vast volume.</div>' : "";
+  }
+
+  _volumeSchuif(veld, waarde) {
+    return `<div class="schuif-in"><input type="range" min="0" max="100" step="1" data-vol="${veld}" aria-label="Volume" value="${waarde}"><output>${waarde}%</output></div>`;
+  }
+
   _lichaam(id, l, opRoute) {
     const uid = veiligId(id);
     const kl = `lichaam ${l.soort} ${this.s.sel === id ? "gekozen" : ""} ${opRoute ? "oproute" : ""}`;
@@ -720,7 +983,7 @@ class TrinitySterrenhemel extends HTMLElement {
     if (l.soort === "zon") return `<div class="${kl} ${l.maan ? "maan" : ""}" data-id="${esc(id)}" style="${pos}"><span class="bol"></span>${naam}${haak}</div>`;
     if (l.soort === "planeet") return `<div class="${kl}" data-id="${esc(id)}" style="${pos}">${svgPlaneet(uid, l)}${naam}${haak}</div>`;
     if (l.soort === "ster") return `<div class="${kl}" data-id="${esc(id)}" style="${pos}">${svgSter(uid, l)}${naam}${haak}</div>`;
-    if (l.soort === "nevel") return `<div class="${kl}" data-id="${esc(id)}" style="${pos}">${esc(l.naam || "Keuze")}${haak}</div>`;
+    if (l.soort === "nevel") return `<div class="${kl}" data-id="${esc(id)}" style="${pos}">${this._nevel(l)}<b>${esc(l.naam || "Keuze")}</b>${haak}</div>`;
     return `<div class="${kl}" data-id="${esc(id)}" style="${pos}">${svgEinde(uid, l)}${naam}</div>`;
   }
 
@@ -806,6 +1069,7 @@ class TrinitySterrenhemel extends HTMLElement {
       this.s.sel = id;
       this.s.lijn = null;
       this.s.inst = false;
+      this.s.mf = null;
       this._kop();
       this._teken();
       this._zij();
@@ -856,6 +1120,7 @@ class TrinitySterrenhemel extends HTMLElement {
     this.s.sel = id;
     this.s.lijn = null;
     this.s.inst = false;
+    this.s.mf = null;
     this._wijzig();
     this._teken();
     this._zij();
@@ -893,6 +1158,7 @@ class TrinitySterrenhemel extends HTMLElement {
     const zij = this.shadowRoot.querySelector(".zij");
     let html = "";
     if (this.s.inst) html += this._instellingen();
+    else if (this.s.mf) html += this._momentkaart();
     else {
       if (this.s.proef) html += this._proefkaart();
       html += this._editor();
@@ -925,6 +1191,7 @@ class TrinitySterrenhemel extends HTMLElement {
       ${this._schakel("draai", "Draaiende Trinity", "Het sterrenstelsel van Trinity draait in de verte.")}
       ${this._schakel("bezoekers", "Bezoekers", "Af en toe vliegt er een satelliet, spaceshuttle of ufo langs.")}
       <div class="klein" style="color:#C9B8FF;font-weight:600">Hemellichamen</div>
+      ${this._schakel("gas", "Bewegende keuzenevels", "Het gas schuift langzaam en de kern gloeit.")}
       ${this._schakel("planeten", "Draaiende planeten", "Wolken schuiven, maantjes draaien rond, ringen kantelen.")}
       ${this._schakel("fonkel", "Fonkelende sterren", "Sterren fonkelen, pulsars zwaaien, kometen flakkeren.")}
       ${this._schakel("einde", "Bewegend einde", "Het zwart gat draait, de supernova pulseert.")}
@@ -937,7 +1204,7 @@ class TrinitySterrenhemel extends HTMLElement {
       <div class="klein">De hemel beweegt alleen als dit paneel open is; het werk doet de grafische kaart.</div>
     </div>
     <div class="kaart">
-      <h2>${MOMENTNAAM[this.s.moment]} herstellen</h2>
+      <h2>${esc(this._mn(this.s.moment))} herstellen</h2>
       <div class="klein">Terug naar het basisvoorbeeld, gemaakt uit de personen en hun onderwerpen. Je eigen wijzigingen aan dit moment zijn dan weg.</div>
       <div class="rij">${this.s.bevestigHerstel ? `<button class="knop rood" data-actie="herstel-ja">Ja, herstellen</button><button class="knop" data-actie="herstel-nee">Toch niet</button>` : `<button class="knop rood" data-actie="herstel">Herstellen…</button>`}</div>
     </div>`;
@@ -972,15 +1239,25 @@ class TrinitySterrenhemel extends HTMLElement {
     const id = this.s.sel;
     const l = id && sb.lichamen[id];
     if (!l) {
-      return `<div class="kaart"><h2>${MOMENTNAAM[this.s.moment]}</h2>
+      return `<div class="kaart"><h2>${esc(this._mn(this.s.moment))}</h2>
         <div class="klein">Klik op een hemellichaam om het aan te passen. Sleep om te verplaatsen. Trek vanaf het bolletje naast een hemellichaam een lijn naar een ander.</div>
         <div class="klein">De route begint bij de zon. Bij een nevel kiest hij de eerste lijn die past. Sterren die meedoen, maken samen de opdracht voor Trinity. Het einde (zwart gat of supernova) bepaalt waar Trinity spreekt.</div>
-        <div class="klein">${this.data.aangepast[this.s.moment] ? "Dit sterrenbeeld is met de hand aangepast." : "Dit is het basisvoorbeeld; het volgt de personen in de instellingen tot je het aanpast."}</div></div>`;
+        <div class="klein">${this._isEigen() ? "Dit is een eigen moment." : this.data.aangepast[this.s.moment] ? "Dit sterrenbeeld is met de hand aangepast." : "Dit is het basisvoorbeeld; het volgt de personen in de instellingen tot je het aanpast."}</div>
+        ${this._isEigen() ? '<div class="rij"><button class="knop blauw" data-actie="moment-wijzig">Moment aanpassen</button></div>' : ""}</div>`;
     }
     let velden = `<label class="veld">Naam<input type="text" data-l="naam" value="${esc(l.naam || "")}"></label>`;
     if (l.soort === "zon") {
       const mo = this.data.momenten[this.s.moment] || {};
-      velden += `<div class="klein">Het moment loopt van ${esc((mo.van || "").slice(0, 5))} tot ${esc((mo.tot || "").slice(0, 5))}. Tijden, dagen en speaker stel je in via Settings › Devices & services › Trinity Begroeting › Configure.</div>`;
+      velden += this._isEigen()
+        ? `<div class="klein">${esc(TRIGGERNAAM[mo.trigger] || "")} · ${esc(this._wanneer(mo))}</div><div class="rij"><button class="knop blauw" data-actie="moment-wijzig">Moment aanpassen</button></div>`
+        : `<div class="klein">Het moment loopt van ${esc((mo.van || "").slice(0, 5))} tot ${esc((mo.tot || "").slice(0, 5))}. Tijden en dagen stel je in via Settings › Devices & services › Trinity Begroeting › Configure.</div>`;
+      const zet = l.volume != null;
+      velden += `<div class="veld">Volume tijdens de begroeting
+          <label class="dag"><input type="checkbox" data-volaan="volume" ${zet ? "checked" : ""}> Volume aanpassen</label>
+          ${zet ? this._volumeSchuif("volume", l.volume) : ""}</div>
+        <label class="dag"><input type="checkbox" data-onthouden ${l.onthouden !== false ? "checked" : ""}> Huidig volume onthouden</label>
+        <div class="klein">Geldt voor de speaker aan het einde van de lijn. De wandtablet gebruikt zijn eigen volume uit de Trinity-app.</div>
+        ${this._volumeLet()}`;
     } else if (l.soort === "planeet" && l.bron === "eigen") {
       const ents = l.entiteiten || [];
       const sl = slug(l.naam || "eigen");
@@ -994,6 +1271,7 @@ class TrinitySterrenhemel extends HTMLElement {
       velden += `<label class="veld">Gegevens<select data-l="bron">${Object.entries(this.data.sjablonen.planeten).filter(([b]) => b !== "eigen").map(([b, n]) => `<option value="${b}" ${b === l.bron ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label><div class="klein">${PLANEETUITLEG[l.bron] || ""} Sterren na deze planeet kunnen de gegevens gebruiken.</div>`;
       velden += this._uiterlijk(l, VORMNAAM_PLANEET, vormPlaneet(l), l.kleur || "");
     } else if (l.soort === "nevel") {
+      velden += this._uiterlijk(l, VORMNAAM_NEVEL, vormNevel(l), kleurNevel(l));
       velden += `<label class="veld">Keuze<select data-l="keuze">${Object.entries(this.data.sjablonen.nevels).map(([k, n]) => `<option value="${k}" ${k === l.keuze ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`;
       const uit = sb.lijnen.map((lijn, i) => [lijn, i]).filter(([lijn]) => lijn.van === id);
       velden += uit.length
@@ -1032,6 +1310,11 @@ class TrinitySterrenhemel extends HTMLElement {
           ${(this.data.speakers || []).map((sp) => `<option value="${esc(sp.entity_id)}" ${sp.entity_id === l.speaker ? "selected" : ""}>${esc(sp.naam)}</option>`).join("")}
         </select></label>
         <div class="klein">Alleen de wandtablet laat de visual zien en kan na een vraag luisteren. Elke tak mag een eigen einde hebben.</div>`;
+      const na = l.volume_na || "geheugen";
+      if (l.speaker !== "tablet")
+        velden += `<label class="veld">Volume daarna<select data-l="volume_na"><option value="geheugen" ${na === "geheugen" ? "selected" : ""}>Uit geheugen (zoals het was)</option><option value="vast" ${na === "vast" ? "selected" : ""}>Zelf ingesteld</option><option value="laten" ${na === "laten" ? "selected" : ""}>Zo laten</option></select></label>
+          ${na === "vast" ? this._volumeSchuif("volume_vast", l.volume_vast ?? 30) : ""}
+          <div class="klein">Het volume tijdens de begroeting stel je in bij de zon.</div>${this._volumeLet()}`;
       if (!l.speaker && oud) velden += `<div class="klein">Eerder ingesteld bij dit moment: ${esc(oud)}.</div>`;
     }
     const kop = l.soort === "satelliet" ? EINDENAAM[l.vorm || "zwart_gat"] : l.naam || "";
@@ -1071,6 +1354,10 @@ class TrinitySterrenhemel extends HTMLElement {
   }
 
   _kiesEntiteit(ctx, id) {
+    if (ctx === "moment" && this.s.mf) {
+      this.s.mf.entity = id;
+      return this._zij();
+    }
     const l = this._huidig.lichamen[this.s.sel];
     if (!l) return;
     if (ctx === "tekst") {
@@ -1151,8 +1438,31 @@ class TrinitySterrenhemel extends HTMLElement {
       if (ctx !== "tekst" && this._hass.states[t.value.trim()]) this._kiesEntiteit(ctx, t.value.trim());
       return;
     }
+    if (this.s.mf && (t.dataset.mf || t.dataset.mfdag || t.dataset.mfwie)) {
+      const f = this.s.mf;
+      const zet = (lijst, w) => (t.checked ? [...new Set([...lijst, w])] : lijst.filter((x) => x !== w));
+      if (t.dataset.mfdag) f.dagen = DAGEN.filter((d) => zet(f.dagen, t.dataset.mfdag).includes(d));
+      else if (t.dataset.mfwie) f.wie = zet(f.wie, t.dataset.mfwie);
+      else if (t.dataset.mf === "luisteren") f.luisteren = t.checked ? "bij_vraag" : "nooit";
+      else f[t.dataset.mf] = t.type === "checkbox" ? t.checked : t.value;
+      if (klaar && ["trigger", "op"].includes(t.dataset.mf)) this._zij();
+      return;
+    }
     const sb = this._huidig;
     const l = this.s.sel && sb.lichamen[this.s.sel];
+    if (l && (t.dataset.vol || t.dataset.volaan || t.dataset.onthouden != null)) {
+      if (t.dataset.vol) {
+        l[t.dataset.vol] = +t.value;
+        t.parentElement.querySelector("output").textContent = `${t.value}%`;
+      } else if (t.dataset.volaan) {
+        if (t.checked) l.volume = l.volume ?? 40;
+        else delete l.volume;
+      } else l.onthouden = t.checked;
+      this._wijzig();
+      this._naOudeProef();
+      if (klaar && !t.dataset.vol) this._zij();
+      return;
+    }
     if (t.dataset.lijnals != null) {
       sb.lijnen[+t.dataset.lijnals].als = t.value.trim() || "*";
       this._wijzig();
@@ -1181,6 +1491,7 @@ class TrinitySterrenhemel extends HTMLElement {
       else if (veld === "opties") l.opties = t.value.split("\n").map((x) => x.trim()).filter(Boolean);
       else if (veld === "speaker" && !t.value) delete l.speaker;
       else l[veld] = t.value;
+      if (veld === "volume_na" && t.value === "vast") l.volume_vast ??= 30;
       if (veld === "bron") l.naam = l.naam || this.data.sjablonen.planeten[t.value];
       this._wijzig();
       this._naOudeProef();
@@ -1191,7 +1502,7 @@ class TrinitySterrenhemel extends HTMLElement {
           this._zij();
         }
       }
-      if (["bron", "keuze", "vorm", "speaker"].includes(veld) && klaar) {
+      if (["bron", "keuze", "vorm", "speaker", "volume_na"].includes(veld) && klaar) {
         this._teken();
         this._zij();
       }
@@ -1230,6 +1541,7 @@ class TrinitySterrenhemel extends HTMLElement {
       return;
     }
     if (t.classList.contains("raak")) {
+      this.s.mf = null;
       this.s.lijn = +t.dataset.lijn;
       this.s.sel = null;
       this.s.inst = false;
@@ -1273,6 +1585,7 @@ class TrinitySterrenhemel extends HTMLElement {
       this.s.logboek = false;
       clearInterval(this._logTimer);
       this.s.moment = t.dataset.moment;
+      this.s.mf = this.s.mfFouten = null;
       this.s.sel = null;
       this.s.lijn = null;
       this.s.proef = null;
@@ -1295,7 +1608,7 @@ class TrinitySterrenhemel extends HTMLElement {
       return this._weergaveBewaar();
     }
     if (t.dataset.alles) {
-      for (const k of ["drift", "adem", "vallend", "twinkel", "draai", "route", "bezoekers", "planeten", "fonkel", "einde"]) this.w[k] = t.dataset.alles === "1";
+      for (const k of ["drift", "adem", "vallend", "twinkel", "draai", "route", "bezoekers", "planeten", "fonkel", "einde", "gas"]) this.w[k] = t.dataset.alles === "1";
       return this._weergaveBewaar();
     }
     switch (t.dataset.actie) {
@@ -1335,6 +1648,31 @@ class TrinitySterrenhemel extends HTMLElement {
         break;
       case "herstel-ja":
         await this._herstel();
+        break;
+      case "moment-nieuw":
+      case "moment-wijzig":
+        this.s.mf = this._formulierVoor(t.dataset.actie === "moment-wijzig" ? this.s.moment : null);
+        this.s.mfFouten = null;
+        this.s.bevestigWeg = this.s.inst = this.s.logboek = false;
+        clearInterval(this._logTimer);
+        this._kop();
+        this._zij();
+        this.shadowRoot.querySelector('[data-mf="naam"]')?.focus();
+        break;
+      case "moment-sluit":
+        this.s.mf = null;
+        this._zij();
+        break;
+      case "moment-bewaar":
+        await this._momentBewaar();
+        break;
+      case "moment-weg":
+      case "moment-weg-nee":
+        this.s.bevestigWeg = t.dataset.actie === "moment-weg";
+        this._zij();
+        break;
+      case "moment-weg-ja":
+        await this._momentBewaar(true);
         break;
       case "ent-erbij":
         if (gekozen) {
@@ -1418,6 +1756,7 @@ class TrinitySterrenhemel extends HTMLElement {
       if (uit.fouten) return this._melding(uit.fouten.join(" "), true);
       this.s.proef = uit;
       this.s.inst = false;
+      this.s.mf = null;
       this._kop();
       this._teken();
       this._zij();
@@ -1468,7 +1807,7 @@ class TrinitySterrenhemel extends HTMLElement {
       this._kop();
       this._teken();
       this._zij();
-      this._melding(`${MOMENTNAAM[this.s.moment]} is hersteld`);
+      this._melding(`${esc(this._mn(this.s.moment))} is hersteld`);
     } catch (fout) {
       this._melding(`Herstellen lukte niet: ${fout.message || fout}`, true);
     }

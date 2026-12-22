@@ -8,6 +8,9 @@ de telefoon) → een deur zet de begroeting op scherp, beweging in de woonkamer 
 beweging op tijd: blijft wachten tot de volgende deur. Komen twee mensen vlak na elkaar thuis, dan alleen de
 eerste. Een kind alleen via de eigen code.
 
+Eigen momenten (momenten.py) doen mee met dezelfde drie triggers en hebben voorrang op de vaste, of beginnen als
+een entiteit verandert of op een vaste tijd.
+
 Elke stap en elke reden om níet te begroeten komt in het logboek.
 
 Nacht: het alarm gaat op Thuis (armed_home) → wie dan de telefoon aan de lader heeft, samen één nachtwens.
@@ -20,6 +23,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from functools import partial
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -29,6 +33,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     async_track_point_in_time,
     async_track_state_change_event,
+    async_track_time_change,
     async_track_time_interval,
 )
 from homeassistant.util import dt as dt_util
@@ -51,6 +56,7 @@ from .const import (
     CONF_PIR_MINUTEN,
     CONF_SAMEN_MINUTEN,
     CONF_SCHERP_MINUTEN,
+    CONF_SPEAKER,
     CONF_TOT,
     CONF_TWEEDE_MINUTEN,
     CONF_VAN,
@@ -63,11 +69,12 @@ from .const import (
     WACHT_NA_TABLET,
 )
 from .logboek import BEGROET, FOUT, GEBEURTENIS, OVERGESLAGEN, WACHT, Logboek
+from .momenten import BASIS, BED, ENTITEIT, OPSTAAN, THUIS, TIJD, VAST, VERANDERT
 from .opdracht import Opdracht, Opdrachtmaker, Wie
 from .opslag import Opslag
 from .planeten import Planeten, zone_id_voor
 from .spreken import speaker_voor, speelt_muziek, spreek
-from .sterrenbeelden import DAGEN, PersoonInfo
+from .sterrenbeelden import DAGEN, PersoonInfo, voldoet
 from .telefoon import aan_lader, laadsensoren
 
 _LOGGER = logging.getLogger(__name__)
@@ -75,7 +82,6 @@ _LOGGER = logging.getLogger(__name__)
 ALARM_WACHT = timedelta(minutes=30)
 THUIS_RECENT = timedelta(minutes=15)
 DEUR_VERTRAGING = 10  # seconden: even binnen laten komen (alleen zonder bewegingssensor)
-THUISKOMST_MOMENTEN = ("middag", "avond")
 
 
 @dataclass
@@ -150,6 +156,8 @@ class Motor:
         self._te_begroeten: dict[str, dict[str, Any]] = {}
         self._thuiskomsten: dict[str, datetime] = {}
         self._scherp_timers: dict[str, CALLBACK_TYPE] = {}
+        self._moment_afmelden: list[CALLBACK_TYPE] = []
+        self._bezig: set[str] = set()
         self._spreek_slot = asyncio.Lock()
         self._vrij_vanaf = 0.0
 
@@ -171,6 +179,7 @@ class Motor:
         self._afmelden.append(self.hass.bus.async_listen(EVENT_ENTITY_REGISTRY_UPDATED, self._bij_register))
         self._afmelden.append(async_track_time_interval(self.hass, self._opruimen, timedelta(minutes=5)))
         self._herbouw_laadsensoren()
+        self.herlaad_momenten()
 
     @callback
     def stop(self) -> None:
@@ -180,6 +189,9 @@ class Motor:
         for afmelden in self._scherp_timers.values():
             afmelden()
         self._scherp_timers.clear()
+        for afmelden in self._moment_afmelden:
+            afmelden()
+        self._moment_afmelden.clear()
         if self._laad_afmelden:
             self._laad_afmelden()
             self._laad_afmelden = None
@@ -200,7 +212,8 @@ class Motor:
     ) -> None:
         _LOGGER.debug("%s%s: %s", f"{persoon} " if persoon else "", soort, tekst)
         if self.logboek is not None:
-            self.logboek.schrijf(soort, tekst, persoon=persoon, moment=moment, entity=entity, van=van, naar=naar)
+            titel = self.titel(moment) if moment else None
+            self.logboek.schrijf(soort, tekst, persoon=persoon, moment=titel, entity=entity, van=van, naar=naar)
 
     def _waarom_niet_actief(self) -> str:
         if not self.aan:
@@ -212,7 +225,9 @@ class Motor:
         uit = []
         for naam, w in self._wacht.items():
             wat = "beweging" if w["stap"] == "pir" else "alarm uit"
-            uit.append({"naam": naam, "wat": f"ochtend: wacht op {wat} tot {w['tot'].strftime('%H:%M')}"})
+            uit.append(
+                {"naam": naam, "wat": f"{self.titel(w['moment'])}: wacht op {wat} tot {w['tot'].strftime('%H:%M')}"}
+            )
         for naam, w in self._te_begroeten.items():
             if w["scherp"] and w["scherp"] >= nu:
                 wat = f"op scherp tot {w['scherp'].strftime('%H:%M')}: wacht op beweging"
@@ -221,8 +236,40 @@ class Motor:
             uit.append({"naam": naam, "wat": wat})
         return uit
 
+    @property
+    def eigen(self) -> dict[str, dict[str, Any]]:
+        return self.opslag.momenten
+
+    def titel(self, moment: str) -> str:
+        return self.eigen[moment]["naam"] if moment in self.eigen else moment
+
+    def trigger(self, moment: str) -> str:
+        return self.eigen[moment]["trigger"] if moment in self.eigen else VAST[moment]
+
     def moment_opties(self, moment: str) -> dict[str, Any]:
-        return {**STANDAARD_MOMENTEN[moment], **(self.opties.get(moment) or {})}
+        if (eigen := self.eigen.get(moment)) is None:
+            return {**STANDAARD_MOMENTEN[moment], **(self.opties.get(moment) or {})}
+        basis = self.moment_opties(BASIS[eigen["trigger"]])
+        basis.pop(CONF_SPEAKER, None)  # een eigen moment kiest de speaker aan het einde van de lijn
+        return {**basis, **eigen}
+
+    def moment_voor(self, trigger: str, nu: datetime) -> str | None:
+        """Het moment dat nu bij deze trigger hoort. Een eigen moment gaat voor een vast moment."""
+        for moment in (*self.eigen, *VAST):
+            if self.trigger(moment) == trigger and self.in_moment(moment, nu):
+                return moment
+        return None
+
+    def moment_bij_naam(self, naam: str) -> str | None:
+        """Een moment op sleutel of op naam (voor de acties)."""
+        if self.opslag.bestaat(naam):
+            return naam
+        return next((m for m, e in self.eigen.items() if e["naam"].lower() == naam.strip().lower()), None)
+
+    def al_begroet(self, moment: str, naam: str, nu: datetime) -> bool:
+        if self.moment_opties(moment).get("herhaal") == "elke":
+            return False
+        return self.opslag.al_begroet(self.dag_van(moment, nu), moment, naam)
 
     def in_moment(self, moment: str, nu: datetime) -> bool:
         mo = self.moment_opties(moment)
@@ -309,11 +356,11 @@ class Motor:
             w = self._wacht.pop(naam)
             wat = "beweging in woonkamer of keuken" if w["stap"] == "pir" else "het alarm uit"
             self._log(
-                OVERGESLAGEN, f"geen ochtendgroet: niet op tijd {wat} (wachtte tot {w['tot']:%H:%M})", naam, "ochtend"
+                OVERGESLAGEN, f"geen begroeting: niet op tijd {wat} (wachtte tot {w['tot']:%H:%M})", naam, w["moment"]
             )
         if self._te_begroeten and self._thuismoment(nu) is None:
             for naam in self._te_begroeten:
-                self._log(OVERGESLAGEN, "middag en avond zijn voorbij: niet meer wachten op binnenkomst", naam)
+                self._log(OVERGESLAGEN, "de tijd voor thuiskomen is voorbij: niet meer wachten op binnenkomst", naam)
             self._te_begroeten.clear()
 
     # ------------------------------------------------------------------
@@ -328,12 +375,12 @@ class Motor:
         oud, nieuw = event.data["old_state"], event.data["new_state"]
         if aan_lader(oud) is True and aan_lader(nieuw) is False:
             nu = dt_util.now()
-            if self.in_moment("ochtend", nu):
+            if moment := self.moment_voor(OPSTAAN, nu):
                 self._log(
                     GEBEURTENIS,
                     "telefoon van de lader",
                     persoon.naam,
-                    "ochtend",
+                    moment,
                     event.data["entity_id"],
                     oud.state if oud else None,
                     nieuw.state if nieuw else None,
@@ -342,24 +389,25 @@ class Motor:
 
     @callback
     def opgestaan(self, persoon: Persoon, nu: datetime) -> None:
-        if not self.in_moment("ochtend", nu):
+        moment = self.moment_voor(OPSTAAN, nu)
+        if moment is None:
             return
         if not self.actief():
-            self._log(OVERGESLAGEN, f"geen ochtendgroet: {self._waarom_niet_actief()}", persoon.naam, "ochtend")
+            self._log(OVERGESLAGEN, f"geen ochtendgroet: {self._waarom_niet_actief()}", persoon.naam, moment)
             return
         self._nieuwe_dag(nu)
-        if self.opslag.al_begroet(self.dag_van("ochtend", nu), "ochtend", persoon.naam):
-            self._log(OVERGESLAGEN, "al begroet vanochtend", persoon.naam, "ochtend")
+        if self.al_begroet(moment, persoon.naam, nu):
+            self._log(OVERGESLAGEN, "al begroet vanochtend", persoon.naam, moment)
             return
-        tweede = timedelta(minutes=self.moment_opties("ochtend")[CONF_TWEEDE_MINUTEN])
+        tweede = timedelta(minutes=self.moment_opties(moment)[CONF_TWEEDE_MINUTEN])
         for naam, tijd in self._opgestaan.items():
             if naam != persoon.naam and naam not in self._overgeslagen and timedelta(0) <= nu - tijd < tweede:
                 self._log(
                     OVERGESLAGEN,
-                    f"geen ochtendgroet: opgestaan binnen {self.moment_opties('ochtend')[CONF_TWEEDE_MINUTEN]} min "
+                    f"geen ochtendgroet: opgestaan binnen {self.moment_opties(moment)[CONF_TWEEDE_MINUTEN]} min "
                     f"na {naam} (die is om {tijd:%H:%M} opgestaan)",
                     persoon.naam,
-                    "ochtend",
+                    moment,
                 )
                 self._overgeslagen.add(persoon.naam)
                 self._opgestaan[persoon.naam] = nu
@@ -367,18 +415,18 @@ class Motor:
         self._opgestaan[persoon.naam] = nu
         if persoon.naam in self._overgeslagen:
             self._log(
-                OVERGESLAGEN, "eerder vanochtend al overgeslagen (vlak na een ander opgestaan)", persoon.naam, "ochtend"
+                OVERGESLAGEN, "eerder vanochtend al overgeslagen (vlak na een ander opgestaan)", persoon.naam, moment
             )
             return
         if self.opties.get(CONF_PIR):
-            minuten = self.moment_opties("ochtend")[CONF_PIR_MINUTEN]
+            minuten = self.moment_opties(moment)[CONF_PIR_MINUTEN]
             tot = nu + timedelta(minutes=minuten)
-            self._wacht[persoon.naam] = {"stap": "pir", "tot": tot, "op": nu}
+            self._wacht[persoon.naam] = {"moment": moment, "stap": "pir", "tot": tot, "op": nu}
             self._log(
-                WACHT, f"opgestaan: wacht op beweging in woonkamer of keuken tot {tot:%H:%M}", persoon.naam, "ochtend"
+                WACHT, f"opgestaan: wacht op beweging in woonkamer of keuken tot {tot:%H:%M}", persoon.naam, moment
             )
         else:
-            self._na_beweging(persoon, nu)
+            self._na_beweging(moment, persoon, nu)
 
     @callback
     def _bij_pir(self, event: Event[EventStateChangedData]) -> None:
@@ -392,25 +440,26 @@ class Motor:
         wachtenden = sorted((w["op"], naam) for naam, w in self._wacht.items() if w["stap"] == "pir" and w["tot"] >= nu)
         for _, naam in wachtenden:
             if persoon := self.persoon_bij_naam(naam):
-                self._log(GEBEURTENIS, "beweging", naam, "ochtend", entity, van, nieuw.state)
-                self._na_beweging(persoon, nu)
+                moment = self._wacht[naam]["moment"]
+                self._log(GEBEURTENIS, "beweging", naam, moment, entity, van, nieuw.state)
+                self._na_beweging(moment, persoon, nu)
         self._binnengekomen(nu, entity, van)
 
     @callback
-    def _na_beweging(self, persoon: Persoon, nu: datetime) -> None:
+    def _na_beweging(self, moment: str, persoon: Persoon, nu: datetime) -> None:
         if self._alarm_staat() in UITGESCHAKELD_VANAF:
             op = self._wacht.get(persoon.naam, {}).get("op", nu)
-            self._wacht[persoon.naam] = {"stap": "alarm", "tot": nu + ALARM_WACHT, "op": op}
+            self._wacht[persoon.naam] = {"moment": moment, "stap": "alarm", "tot": nu + ALARM_WACHT, "op": op}
             self._log(
                 WACHT,
                 f"in huis, maar het alarm staat aan ({self._alarm_staat()}): wacht tot het uitgaat, uiterlijk "
                 f"{nu + ALARM_WACHT:%H:%M}",
                 persoon.naam,
-                "ochtend",
+                moment,
             )
             return
         self._wacht.pop(persoon.naam, None)
-        self._start("ochtend", [persoon], nu, "opgestaan en in huis")
+        self._start(moment, [persoon], nu, "opgestaan en in huis")
 
     # ------------------------------------------------------------------
     # Het alarm
@@ -450,56 +499,60 @@ class Motor:
         persoon = self.persoon_bij_code(code)
         systeem = code.lower() in CODE_SYSTEEM
 
-        if self.in_moment("ochtend", nu):
+        opstaan, thuis = self.moment_voor(OPSTAAN, nu), self.moment_voor(THUIS, nu)
+        wachtenden = sorted((w["op"], n) for n, w in self._wacht.items() if w["tot"] >= nu)
+        if opstaan and thuis:
+            # Beide kunnen: wie wacht na het opstaan gaat voor, dan een eigen moment, dan de ochtend.
+            wacht = persoon.naam in self._wacht if persoon else systeem and bool(wachtenden)
+            if not wacht and opstaan not in self.eigen and thuis in self.eigen:
+                opstaan = None
+
+        if opstaan:
             if persoon:
-                self._wacht.pop(persoon.naam, None)
+                moment = self._wacht.pop(persoon.naam, {}).get("moment", opstaan)
                 if persoon.naam not in self._overgeslagen:
-                    self._start("ochtend", [persoon], nu, "alarm uit met de eigen code")
+                    self._start(moment, [persoon], nu, "alarm uit met de eigen code")
                 else:
-                    self._log(OVERGESLAGEN, "alarm uit, maar eerder vanochtend overgeslagen", persoon.naam, "ochtend")
+                    self._log(OVERGESLAGEN, "alarm uit, maar eerder vanochtend overgeslagen", persoon.naam, moment)
             elif systeem:
-                wachtenden = sorted((w["op"], n) for n, w in self._wacht.items() if w["tot"] >= nu)
                 if not wachtenden:
                     self._log(
-                        OVERGESLAGEN, "alarm uit zonder code, maar niemand wacht op een ochtendgroet", moment="ochtend"
+                        OVERGESLAGEN, "alarm uit zonder code, maar niemand wacht op een ochtendgroet", moment=opstaan
                     )
                 for _, naam in wachtenden:
-                    self._wacht.pop(naam, None)
+                    moment = self._wacht.pop(naam)["moment"]
                     if p := self.persoon_bij_naam(naam):
-                        self._start("ochtend", [p], nu, "opgestaan, alarm uit")
+                        self._start(moment, [p], nu, "opgestaan, alarm uit")
             else:
-                self._start_gast("ochtend", code, nu)
+                self._start_gast(opstaan, code, nu)
             return
 
-        for moment in ("middag", "avond"):
-            if not self.in_moment(moment, nu):
-                continue
+        if thuis:
             if persoon:
-                self._start(moment, [persoon], nu, "alarm uit met de eigen code")
+                self._start(thuis, [persoon], nu, "alarm uit met de eigen code")
             elif systeem:
-                if thuis := self._net_thuis(moment, nu):
-                    self._wacht_op_binnenkomst(moment, thuis, nu)
+                if net := self._net_thuis(thuis, nu):
+                    self._wacht_op_binnenkomst(thuis, net, nu)
                 else:
                     self._log(
                         OVERGESLAGEN,
                         f"alarm uit zonder code, maar niemand kwam de afgelopen {int(THUIS_RECENT.total_seconds() // 60)} "
                         "min thuis (of die is al begroet)",
-                        moment=moment,
+                        moment=thuis,
                     )
             else:
-                self._start_gast(moment, code, nu)
+                self._start_gast(thuis, code, nu)
             return
-        if not self.in_moment("nacht", nu):
-            self._log(OVERGESLAGEN, "alarm uit buiten ochtend, middag en avond")
+        if not self.moment_voor(BED, nu):
+            self._log(OVERGESLAGEN, "alarm uit buiten de tijden van opstaan en thuiskomen")
 
     def _net_thuis(self, moment: str, nu: datetime) -> Persoon | None:
         """Wie het eerst thuiskwam en nog niet begroet is (komen jullie samen, dan de eerste)."""
-        dag = self.dag_van(moment, nu)
         kandidaten = []
         for p in self.personen:
             staat = self.hass.states.get(p.persoon) if p.persoon else None
             if not p.kind and staat and staat.state == "home" and nu - staat.last_changed <= THUIS_RECENT:
-                if not self.opslag.al_begroet(dag, moment, p.naam):
+                if not self.al_begroet(moment, p.naam, nu):
                     kandidaten.append((staat.last_changed, p))
         return min(kandidaten, key=lambda x: x[0])[1] if kandidaten else None
 
@@ -555,7 +608,7 @@ class Motor:
             return
         moment = self._thuismoment(nu)
         if moment is None:
-            self._log(OVERGESLAGEN, "thuis buiten de middag en avond: geen begroeting bij thuiskomst", persoon.naam)
+            self._log(OVERGESLAGEN, "thuis buiten de tijden voor thuiskomen: geen begroeting", persoon.naam)
             return
         if not self.actief():
             self._log(OVERGESLAGEN, f"thuis, maar {self._waarom_niet_actief()}", persoon.naam, moment)
@@ -585,7 +638,7 @@ class Motor:
         self._wacht_op_binnenkomst(moment, persoon, nu)
 
     def _thuismoment(self, nu: datetime) -> str | None:
-        return next((m for m in THUISKOMST_MOMENTEN if self.in_moment(m, nu)), None)
+        return self.moment_voor(THUIS, nu)
 
     def _scherp_tot(self, moment: str, nu: datetime) -> datetime:
         return nu + timedelta(minutes=float(self.moment_opties(moment)[CONF_SCHERP_MINUTEN]))
@@ -593,8 +646,8 @@ class Motor:
     @callback
     def _wacht_op_binnenkomst(self, moment: str, persoon: Persoon, nu: datetime) -> None:
         """Thuis, nog niet begroet. Een deur zet de begroeting op scherp, beweging binnen start hem."""
-        if self.opslag.al_begroet(self.dag_van(moment, nu), moment, persoon.naam):
-            self._log(OVERGESLAGEN, f"al begroet deze {moment}", persoon.naam, moment)
+        if self.al_begroet(moment, persoon.naam, nu):
+            self._log(OVERGESLAGEN, f"al begroet: {self.titel(moment)}", persoon.naam, moment)
             return
         deuren, pir = self.opties.get(CONF_DEUREN), self.opties.get(CONF_PIR)
         if not deuren and not pir:
@@ -626,7 +679,7 @@ class Motor:
         moment = self._thuismoment(nu)
         if moment is None:
             for naam in self._te_begroeten:
-                self._log(OVERGESLAGEN, "deur open buiten middag en avond: niet meer wachten", naam)
+                self._log(OVERGESLAGEN, "deur open buiten de tijden voor thuiskomen: niet meer wachten", naam)
             self._te_begroeten.clear()
             return
         if not self.opties.get(CONF_PIR):
@@ -698,14 +751,14 @@ class Motor:
 
     @callback
     def naar_bed(self, nu: datetime) -> None:
-        if not self.in_moment("nacht", nu):
+        moment = self.moment_voor(BED, nu)
+        if moment is None:
             mo = self.moment_opties("nacht")
             self._log(OVERGESLAGEN, f"alarm op Thuis buiten de nacht ({str(mo[CONF_VAN])[:5]}–{str(mo[CONF_TOT])[:5]})")
             return
         if not self.actief():
-            self._log(OVERGESLAGEN, f"geen nachtwens: {self._waarom_niet_actief()}", moment="nacht")
+            self._log(OVERGESLAGEN, f"geen nachtwens: {self._waarom_niet_actief()}", moment=moment)
             return
-        dag = self.dag_van("nacht", nu)
         aan_lader = [p for p in self.personen if not p.kind and self.aan_lader_nu(p)]
         for p in self.personen:
             if not p.kind and p not in aan_lader:
@@ -713,14 +766,92 @@ class Motor:
                     ", ".join(f"{e} = {_staat_van(self.hass, e)}" for e in self.laadsensoren_van(p))
                     or "geen laadsensor"
                 )
-                self._log(OVERGESLAGEN, f"telefoon niet aan de lader ({staten})", p.naam, "nacht")
-        al = [p for p in aan_lader if self.opslag.al_begroet(dag, "nacht", p.naam)]
+                self._log(OVERGESLAGEN, f"telefoon niet aan de lader ({staten})", p.naam, moment)
+        al = [p for p in aan_lader if self.al_begroet(moment, p.naam, nu)]
         for p in al:
-            self._log(OVERGESLAGEN, "vannacht al een nachtwens gehad", p.naam, "nacht")
+            self._log(OVERGESLAGEN, "vannacht al een nachtwens gehad", p.naam, moment)
         aan_lader = [p for p in aan_lader if p not in al]
         if not aan_lader:
             return
-        self._start("nacht", aan_lader, nu, "naar bed")
+        self._start(moment, aan_lader, nu, "naar bed")
+
+    # ------------------------------------------------------------------
+    # Eigen momenten: een entiteit die verandert, of een vaste tijd
+    # ------------------------------------------------------------------
+
+    @callback
+    def herlaad_momenten(self) -> None:
+        """Opnieuw luisteren, na een wijziging in het paneel."""
+        for afmelden in self._moment_afmelden:
+            afmelden()
+        self._moment_afmelden.clear()
+        for naam in [n for n, w in self._wacht.items() if not self.opslag.bestaat(w["moment"])]:
+            del self._wacht[naam]
+        for sleutel, m in self.eigen.items():
+            if m["trigger"] == ENTITEIT:
+                self._moment_afmelden.append(
+                    async_track_state_change_event(self.hass, [m["entity"]], partial(self._bij_entiteit, sleutel))
+                )
+            elif m["trigger"] == TIJD:
+                uur, minuut = (int(x) for x in m["tijd"].split(":")[:2])
+                self._moment_afmelden.append(
+                    async_track_time_change(self.hass, partial(self._bij_tijd, sleutel), uur, minuut, 0)
+                )
+
+    @callback
+    def _bij_entiteit(self, sleutel: str, event: Event[EventStateChangedData]) -> None:
+        m = self.eigen.get(sleutel)
+        oud, nieuw = event.data["old_state"], event.data["new_state"]
+        if m is None or oud is None or nieuw is None or oud.state == nieuw.state:
+            return
+        # Weer bereikbaar na een storing of herstart is geen echte verandering.
+        if "unavailable" in (oud.state, nieuw.state) or nieuw.state == "unknown":
+            return
+        if m["op"] != VERANDERT:
+            if oud.state == "unknown" or not voldoet(nieuw.state, m["op"], m["waarde"]):
+                return
+            if voldoet(oud.state, m["op"], m["waarde"]):
+                return
+        nu = dt_util.now()
+        self._log(GEBEURTENIS, "entiteit veranderde", None, sleutel, event.data["entity_id"], oud.state, nieuw.state)
+        if not self.in_moment(sleutel, nu):
+            self._log(OVERGESLAGEN, "buiten de tijden of dagen van dit moment", moment=sleutel)
+            return
+        self._mededeling(sleutel, nu, f"{event.data['entity_id']} werd {nieuw.state}")
+
+    @callback
+    def _bij_tijd(self, sleutel: str, _nu: datetime) -> None:
+        nu = dt_util.now()
+        if sleutel in self.eigen and self.in_moment(sleutel, nu):
+            self._mededeling(sleutel, nu, f"het is {nu:%H:%M}")
+
+    @callback
+    def _mededeling(self, sleutel: str, nu: datetime, reden: str) -> None:
+        """Voor wie er thuis is, of voor de gekozen personen als die thuis zijn. Samen één begroeting."""
+        if not self.actief():
+            self._log(OVERGESLAGEN, self._waarom_niet_actief(), moment=sleutel)
+            return
+        if sleutel in self._bezig:
+            self._log(OVERGESLAGEN, "de vorige keer is nog bezig", moment=sleutel)
+            return
+
+        def is_thuis(p: Persoon) -> bool:
+            staat = self.hass.states.get(p.persoon) if p.persoon else None
+            return staat is not None and staat.state == "home"
+
+        thuis = [p for p in self.personen if is_thuis(p)]
+        if gekozen := self.eigen[sleutel].get("wie"):
+            # Wie geen telefoon heeft (een kind), hoort het als er iemand anders thuis is.
+            wie = [p for p in self.personen if p.naam in gekozen and (p in thuis or (not p.persoon and thuis))]
+            if not wie:
+                self._log(OVERGESLAGEN, f"niet thuis: {', '.join(gekozen)}", moment=sleutel)
+                return
+        else:
+            wie = thuis
+            if not wie:
+                self._log(OVERGESLAGEN, "er is niemand thuis", moment=sleutel)
+                return
+        self._start(sleutel, wie, nu, reden)
 
     # ------------------------------------------------------------------
     # Begroeten
@@ -729,17 +860,18 @@ class Motor:
     @callback
     def _start(self, moment: str, personen: list[Persoon], nu: datetime, reden: str, vertraging: float = 0) -> None:
         dag = self.dag_van(moment, nu)
-        for p in personen:
-            if self.opslag.al_begroet(dag, moment, p.naam):
-                self._log(OVERGESLAGEN, f"al begroet deze {moment}", p.naam, moment)
-        personen = [p for p in personen if not self.opslag.al_begroet(dag, moment, p.naam)]
+        al = [p for p in personen if self.al_begroet(moment, p.naam, nu)]
+        for p in al:
+            self._log(OVERGESLAGEN, f"al begroet: {self.titel(moment)}", p.naam, moment)
+        personen = [p for p in personen if p not in al]
         if not personen:
             return
         for p in personen:
             self.opslag.markeer_begroet(dag, moment, p.naam)
-            if moment in THUISKOMST_MOMENTEN:
+            if self.trigger(moment) == THUIS:
                 self._te_begroeten.pop(p.naam, None)
         wie = self.wie_voor(personen)
+        self._bezig.add(moment)
         self.entry.async_create_background_task(
             self.hass, self._begroet(moment, wie, reden, vertraging), f"{moment} {wie.naam}"
         )
@@ -747,8 +879,8 @@ class Motor:
     @callback
     def _start_gast(self, moment: str, code: str, nu: datetime) -> None:
         dag = self.dag_van(moment, nu)
-        if self.opslag.al_begroet(dag, moment, code):
-            self._log(OVERGESLAGEN, f"gast-code {code!r} is deze {moment} al begroet", code, moment)
+        if self.al_begroet(moment, code, nu):
+            self._log(OVERGESLAGEN, f"gast-code {code!r} is al begroet: {self.titel(moment)}", code, moment)
             return
         self.opslag.markeer_begroet(dag, moment, code)
         wie = Wie(naam=code)
@@ -767,6 +899,8 @@ class Motor:
         except Exception as fout:  # noqa: BLE001 - in het logboek, niet crashen
             _LOGGER.exception("Begroeting %s voor %s ging mis", moment, wie.naam)
             self._log(FOUT, f"begroeting ({reden}) ging mis: {type(fout).__name__}: {fout}", wie.naam, moment)
+        finally:
+            self._bezig.discard(moment)
 
     async def _begroet_echt(self, moment: str, wie: Wie, reden: str, vertraging: float) -> None:
         if vertraging:
@@ -774,7 +908,15 @@ class Motor:
         nu = dt_util.now()
         mo = self.moment_opties(moment)
         zone, labels = await self._herkomst(wie.naam, nu)
-        opdracht = await self.maker.maak(moment, wie, nu, herkomst=zone, labels=labels)
+        opdracht = await self.maker.maak(
+            moment,
+            wie,
+            nu,
+            herkomst=zone,
+            labels=labels,
+            titel=self.titel(moment),
+            trigger=self.trigger(moment),
+        )
         speaker = speaker_voor(mo, opdracht.speaker)
         if speler := speelt_muziek(self.hass, mo, speaker):
             self._klaar(moment, wie, reden, f"overgeslagen: er speelt muziek op {speler}", opdracht)
@@ -792,7 +934,9 @@ class Motor:
                 )
                 await asyncio.sleep(wachten)
             try:
-                uitkomst = await spreek(self.hass, self.opties, speaker, opdracht.tekst, opdracht.reserve, luisteren)
+                uitkomst = await spreek(
+                    self.hass, self.opties, speaker, opdracht.tekst, opdracht.reserve, luisteren, opdracht.volume
+                )
             except Exception as fout:  # noqa: BLE001 - laten zien in de sensor, niet crashen
                 _LOGGER.warning("Begroeting voor %s lukte niet: %s", wie.naam, fout)
                 uitkomst = f"fout: {fout}"
@@ -804,7 +948,7 @@ class Motor:
     def _klaar(self, moment: str, wie: Wie, reden: str, uitkomst: str, opdracht: Opdracht | None) -> None:
         self.laatste = {
             "tijd": dt_util.now().isoformat(),
-            "moment": moment,
+            "moment": self.titel(moment),
             "persoon": wie.naam,
             "reden": reden,
             "uitkomst": uitkomst,
@@ -821,7 +965,11 @@ class Motor:
             soort = BEGROET
         route = " › ".join(r["naam"] for r in opdracht.route) if opdracht else ""
         self._log(
-            soort, f"{moment}groet ({reden}) → {uitkomst}" + (f" · route: {route}" if route else ""), wie.naam, moment
+            soort,
+            f"{moment + 'groet' if moment in VAST else self.titel(moment)} ({reden}) → {uitkomst}"
+            + (f" · route: {route}" if route else ""),
+            wie.naam,
+            moment,
         )
         async_dispatcher_send(self.hass, SIGNAAL_BIJGEWERKT)
 
@@ -843,7 +991,16 @@ class Motor:
         gevonden = [self.persoon_bij_naam(deel.strip()) for deel in naam.split(" en ")]
         wie = self.wie_voor(gevonden) if gevonden and all(gevonden) else Wie(naam=naam)
         zone, labels = await self._herkomst(wie.naam, nu)
-        opdracht = await self.maker.maak(moment, wie, nu, herkomst=zone, labels=labels, sterrenbeeld=sterrenbeeld)
+        opdracht = await self.maker.maak(
+            moment,
+            wie,
+            nu,
+            herkomst=zone,
+            labels=labels,
+            sterrenbeeld=sterrenbeeld,
+            titel=self.titel(moment),
+            trigger=self.trigger(moment),
+        )
         mo = self.moment_opties(moment)
         luisteren = (
             mo.get(CONF_LUISTEREN) == LUISTEREN_BIJ_VRAAG
@@ -858,7 +1015,11 @@ class Motor:
             if speler := speelt_muziek(self.hass, mo, doel):
                 uitkomst = f"overgeslagen: er speelt muziek op {speler}"
             else:
-                uitkomst = await spreek(self.hass, self.opties, doel, opdracht.tekst, opdracht.reserve, luisteren)
+                # Niet door een andere begroeting heen: die zou het verkeerde volume onthouden.
+                async with self._spreek_slot:
+                    uitkomst = await spreek(
+                        self.hass, self.opties, doel, opdracht.tekst, opdracht.reserve, luisteren, opdracht.volume
+                    )
         return {
             "moment": moment,
             "persoon": wie.naam,

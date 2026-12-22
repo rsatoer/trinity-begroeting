@@ -13,19 +13,20 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.template import Template
 
+from .momenten import ENTITEIT, VAST
 from .opslag import Opslag
 from .planeten import LEGE_GEGEVENS, Planeten
 from .planeten import waarde_tekst
 from .sterrenbeelden import TABLET, Keuzes, kies_optie, route, ster_doet_mee, voldoet
+from .volume import Volume
 
 _LOGGER = logging.getLogger(__name__)
 
 GROETEN = ((12, "Goedemorgen"), (18, "Goedemiddag"), (24, "Goedenavond"))
 PLEK = {
-    "ochtend": ("die net is opgestaan", "die net zijn opgestaan"),
-    "middag": ("die net thuiskomt", "die net thuiskomen"),
-    "avond": ("die net thuiskomt", "die net thuiskomen"),
-    "nacht": ("die naar bed gaat", "die naar bed gaan"),
+    "opstaan": ("die net is opgestaan", "die net zijn opgestaan"),
+    "thuis": ("die net thuiskomt", "die net thuiskomen"),
+    "bed": ("die naar bed gaat", "die naar bed gaan"),
 }
 
 
@@ -47,6 +48,8 @@ class Opdracht:
     geen_luisteren: bool
     # Het einde van de route: "tablet", een media_player, of None (zoals eerder bij het moment ingesteld).
     speaker: str | None = None
+    # Wat de zon en het einde over het volume zeggen (alleen voor een speaker).
+    volume: Volume = field(default_factory=Volume)
 
 
 def _groet(nu: datetime) -> str:
@@ -76,7 +79,11 @@ class Opdrachtmaker:
         labels: list[str] | None = None,
         kans: Callable[[], float] = random.random,
         sterrenbeeld: dict[str, Any] | None = None,
+        titel: str | None = None,
+        trigger: str | None = None,
     ) -> Opdracht:
+        titel = titel or moment
+        trigger = trigger or VAST.get(moment, ENTITEIT)
         sb = sterrenbeeld or self.opslag.sterrenbeeld(moment)
         lichamen = sb["lichamen"]
         pad = route(sb, Keuzes(persoon=wie.naam, dag=nu.weekday(), herkomst=herkomst, labels=labels or [], kans=kans))
@@ -88,7 +95,7 @@ class Opdrachtmaker:
                 "persoon": wie.naam,
                 "tijd": nu.strftime("%H:%M"),
                 "groet": _groet(nu),
-                "moment": moment,
+                "moment": titel,
                 "kind": wie.kind,
                 "huisgenoten": wie.huisgenoten,
                 "huisgenoot": wie.huisgenoten[0] if wie.huisgenoten else "een huisgenoot",
@@ -97,6 +104,8 @@ class Opdrachtmaker:
             }
         )
         speaker: str | None = None
+        zon: dict[str, Any] = {}
+        einde: dict[str, Any] = {}
 
         stukken: list[str] = []
         reserves: list[str] = []
@@ -110,7 +119,9 @@ class Opdrachtmaker:
             soort = lichaam.get("soort")
             naam = lichaam.get("naam") or soort
             if soort == "zon":
-                verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": moment})
+                zon = lichaam
+                stil = f" · volume {zon['volume']}%" if zon.get("volume") is not None else ""
+                verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": titel + stil})
             elif soort == "nevel":
                 verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": wie.naam})
             elif soort == "planeet":
@@ -160,14 +171,19 @@ class Opdrachtmaker:
                     reserves.append(reserve)
                 verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": stuk or "zegt nu niets"})
             elif soort == "satelliet":
+                einde = lichaam
                 speaker = lichaam.get("speaker") or None
                 waar = "wandtablet" if speaker == TABLET else speaker or "zoals ingesteld bij het moment"
                 verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": waar})
 
+        if plek := PLEK.get(trigger):
+            begin, vorm = f"begroet {wie.naam}, {plek[1 if ' en ' in wie.naam else 0]}", "begroeting"
+        else:
+            begin, vorm = f"hebt een mededeling voor {wie.naam}", "mededeling"
         kop = (
-            f"Je bent Trinity en begroet {wie.naam}, {PLEK[moment][1 if ' en ' in wie.naam else 0]}. "
+            f"Je bent Trinity en {begin}. "
             f"Het is {nu.strftime('%H:%M')}. "
-            "Maak van de punten hieronder één korte, natuurlijke begroeting in het Nederlands, zonder opsomming "
+            f"Maak van de punten hieronder één korte, natuurlijke {vorm} in het Nederlands, zonder opsomming "
             "en zonder de punten letterlijk voor te lezen. Gebruik alleen de gegevens die hier staan en verzin "
             "geen getallen."
         )
@@ -179,4 +195,5 @@ class Opdrachtmaker:
             luisteren_bij_vraag=vraag,
             geen_luisteren=geen_luisteren,
             speaker=speaker,
+            volume=Volume.uit(zon, einde),
         )

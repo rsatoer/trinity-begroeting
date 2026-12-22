@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import voluptuous as vol
 
@@ -13,7 +14,8 @@ from homeassistant.core import HomeAssistant, callback
 
 from homeassistant.helpers import device_registry as dr
 
-from .const import CONF_TABLET, DOMAIN, STANDAARD_MOMENTEN
+from .const import CONF_TABLET, DOMAIN
+from .momenten import schoon
 from .sterrenbeelden import (
     STER_UITERLIJK,
     BRONNEN,
@@ -38,6 +40,7 @@ MAP = Path(__file__).parent / "www"
 WEERGAVE_STANDAARD = {
     "drift": True,
     "adem": True,
+    "gas": True,
     "vallend": True,
     "twinkel": True,
     "draai": True,
@@ -89,7 +92,7 @@ def _versie() -> str:
 
 async def async_registreer_statisch(hass: HomeAssistant) -> None:
     """Het JavaScript van het paneel serveren en de websocket-opdrachten registreren (één keer)."""
-    for opdracht in (ws_lees, ws_bewaar, ws_proef, ws_herstel, ws_weergave, ws_logboek, ws_eigen, ws_tablet):
+    for opdracht in (ws_lees, ws_bewaar, ws_proef, ws_herstel, ws_weergave, ws_logboek, ws_eigen, ws_tablet, ws_moment):
         websocket_api.async_register_command(hass, opdracht)
     if hass.http is None:
         return
@@ -134,6 +137,10 @@ def _gegevens(hass: HomeAssistant):
     return None
 
 
+def _momenten(motor) -> dict[str, dict[str, Any]]:
+    return {m: motor.moment_opties(m) for m in (*MOMENTEN, *motor.eigen)}
+
+
 def _speakers(hass: HomeAssistant) -> list[dict[str, str]]:
     uit = [
         {"entity_id": s.entity_id, "naam": str(s.attributes.get("friendly_name") or s.entity_id)}
@@ -175,7 +182,7 @@ async def ws_lees(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
         {
             "sterrenbeelden": gegevens.opslag.data["sterrenbeelden"],
             "aangepast": gegevens.opslag.data["aangepast"],
-            "momenten": {m: {**STANDAARD_MOMENTEN[m], **(motor.opties.get(m) or {})} for m in MOMENTEN},
+            "momenten": _momenten(motor),
             "personen": [{"naam": p.naam, "kind": p.kind} for p in motor.personen],
             "weergave": _weergave(gegevens),
             "speakers": _speakers(hass),
@@ -206,7 +213,7 @@ async def ws_bewaar(hass: HomeAssistant, connection: websocket_api.ActiveConnect
     nieuw = msg["sterrenbeelden"]
     fouten = []
     for moment, sb in nieuw.items():
-        if moment not in MOMENTEN:
+        if not gegevens.opslag.bestaat(moment):
             fouten.append(f"Onbekend moment '{moment}'.")
             continue
         fouten.extend(f"{moment}: {fout}" for fout in controleer(sb))
@@ -220,7 +227,7 @@ async def ws_bewaar(hass: HomeAssistant, connection: websocket_api.ActiveConnect
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/proef",
-        vol.Required("moment"): vol.In(MOMENTEN),
+        vol.Required("moment"): str,
         vol.Required("persoon"): str,
         vol.Optional("spreken", default=False): bool,
         vol.Optional("sterrenbeeld"): dict,
@@ -234,6 +241,9 @@ async def ws_proef(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
     if gegevens is None:
         connection.send_error(msg["id"], "niet_geladen", "Trinity Begroeting is niet geladen.")
         return
+    if not gegevens.opslag.bestaat(msg["moment"]):
+        connection.send_error(msg["id"], "onbekend", "Dat moment bestaat niet (meer).")
+        return
     sb = msg.get("sterrenbeeld")
     if sb is not None and (fouten := controleer(sb)):
         connection.send_result(msg["id"], {"fouten": fouten})
@@ -244,13 +254,16 @@ async def ws_proef(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
     connection.send_result(msg["id"], uitkomst)
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/herstel", vol.Required("moment"): vol.In(MOMENTEN)})
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/herstel", vol.Required("moment"): str})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_herstel(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     gegevens = _gegevens(hass)
     if gegevens is None:
         connection.send_error(msg["id"], "niet_geladen", "Trinity Begroeting is niet geladen.")
+        return
+    if not gegevens.opslag.bestaat(msg["moment"]):
+        connection.send_error(msg["id"], "onbekend", "Dat moment bestaat niet (meer).")
         return
     await gegevens.opslag.herstel([msg["moment"]], [p.info() for p in gegevens.motor.personen])
     connection.send_result(msg["id"], {"sterrenbeeld": gegevens.opslag.sterrenbeeld(msg["moment"])})
@@ -340,3 +353,52 @@ async def ws_tablet(hass: HomeAssistant, connection: websocket_api.ActiveConnect
     entry = gegevens.motor.entry
     connection.send_result(msg["id"], {"tablet": msg["tablet"]})
     hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_TABLET: msg["tablet"]})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/moment",
+        vol.Optional("sleutel"): vol.Any(None, str),
+        vol.Optional("moment"): dict,
+        vol.Optional("weg", default=False): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_moment(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Een eigen moment maken, wijzigen of weggooien."""
+    gegevens = _gegevens(hass)
+    if gegevens is None:
+        connection.send_error(msg["id"], "niet_geladen", "Trinity Begroeting is niet geladen.")
+        return
+    opslag, motor = gegevens.opslag, gegevens.motor
+    sleutel = msg.get("sleutel")
+    if sleutel and sleutel not in opslag.momenten:
+        connection.send_error(msg["id"], "onbekend", "Dat eigen moment bestaat niet (meer).")
+        return
+    if msg["weg"]:
+        if not sleutel:
+            connection.send_error(msg["id"], "onbekend", "Kies een eigen moment om weg te gooien.")
+            return
+        await opslag.weg_moment(sleutel)
+        motor.herlaad_momenten()
+        connection.send_result(msg["id"], {"bewaard": True, "momenten": _momenten(motor)})
+        return
+    moment, fouten = schoon(msg.get("moment") or {}, [p.naam for p in motor.personen])
+    if any(s != sleutel and m["naam"].lower() == moment["naam"].lower() for s, m in opslag.momenten.items()):
+        fouten.append(f"Er is al een moment {moment['naam']}.")
+    if fouten:
+        connection.send_result(msg["id"], {"bewaard": False, "fouten": fouten})
+        return
+    sleutel = sleutel or f"eigen_{uuid4().hex[:8]}"
+    await opslag.zet_moment(sleutel, moment, [p.info() for p in motor.personen])
+    motor.herlaad_momenten()
+    connection.send_result(
+        msg["id"],
+        {
+            "bewaard": True,
+            "sleutel": sleutel,
+            "momenten": _momenten(motor),
+            "sterrenbeeld": opslag.sterrenbeeld(sleutel),
+        },
+    )

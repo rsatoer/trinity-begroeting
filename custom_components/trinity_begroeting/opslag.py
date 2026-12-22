@@ -10,7 +10,8 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
-from .sterrenbeelden import MOMENTEN, PersoonInfo, alle_standaard, standaard
+from .momenten import BASIS, BED, OPSTAAN, THUIS
+from .sterrenbeelden import MOMENTEN, PersoonInfo, alle_standaard, standaard, standaard_eigen
 
 VERSIE = 1
 BEWAREN_DAGEN = 2
@@ -32,6 +33,7 @@ class Opslag:
         self.data.setdefault("opties", {})
         self.data.setdefault("weergave", {})
         self.data.setdefault("eigen", [])
+        self.data.setdefault("momenten", {})
         # Basisvoorbeelden die nog niet met de hand zijn aangepast, volgen de personen in de instellingen.
         for moment, sb in alle_standaard(personen).items():
             if not self.data["aangepast"].get(moment) or moment not in self.data["sterrenbeelden"]:
@@ -59,9 +61,43 @@ class Opslag:
 
     async def herstel(self, momenten: list[str], personen: list[PersoonInfo]) -> None:
         for moment in momenten:
+            if moment in self.momenten:
+                self._begin(moment, personen)
+                continue
             self.data["sterrenbeelden"][moment] = standaard(moment, personen)
             self.data["aangepast"][moment] = False
         await self.bewaar()
+
+    # Eigen momenten
+
+    @property
+    def momenten(self) -> dict[str, dict[str, Any]]:
+        return self.data["momenten"]
+
+    def bestaat(self, moment: str) -> bool:
+        return moment in MOMENTEN or moment in self.momenten
+
+    async def zet_moment(self, sleutel: str, moment: dict[str, Any], personen: list[PersoonInfo]) -> None:
+        oud = self.momenten.get(sleutel)
+        self.momenten[sleutel] = moment
+        if sleutel not in self.data["sterrenbeelden"]:
+            self._begin(sleutel, personen)
+        elif oud and oud["naam"] != moment["naam"]:
+            for l in self.data["sterrenbeelden"][sleutel]["lichamen"].values():
+                if l.get("soort") == "zon" and l.get("naam") == oud["naam"]:
+                    l["naam"] = moment["naam"]
+        await self.bewaar()
+
+    async def weg_moment(self, sleutel: str) -> None:
+        for deel in ("momenten", "sterrenbeelden", "aangepast"):
+            self.data[deel].pop(sleutel, None)
+        await self.bewaar()
+
+    def _begin(self, sleutel: str, personen: list[PersoonInfo]) -> None:
+        m = self.momenten[sleutel]
+        basis = BASIS[m["trigger"]] if m["trigger"] in (OPSTAAN, THUIS, BED) else None
+        self.data["sterrenbeelden"][sleutel] = standaard_eigen(basis, m["naam"], personen)
+        self.data["aangepast"][sleutel] = False
 
     # Wie is al begroet
 
