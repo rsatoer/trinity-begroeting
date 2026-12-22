@@ -37,5 +37,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -r requirements_test.txt
+      # Bluetooth-bibliotheek op de versie die Home Assistant zelf voorschrijft; een nieuwere breekt het testpakket.
+      - run: pip install "$(grep -i '^habluetooth==' "$(python -c 'import homeassistant, os; print(os.path.dirname(homeassistant.__file__))')/package_constraints.txt")"
       - run: pip list 2>/dev/null | grep -i "^homeassistant "
       - run: pytest -q

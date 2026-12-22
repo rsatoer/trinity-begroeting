@@ -419,7 +419,7 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .logboek{display:none;flex:1;flex-direction:column;gap:12px;min-width:0}
 .logmodus .la,.logmodus .hemel,.logmodus .zij,.logmodus .kop label,.logmodus [data-actie=proef],.logmodus [data-actie=bewaar],.logmodus [data-actie=inst]{display:none}
 .logmodus .logboek{display:flex}
-.tab.logtab{margin-left:6px}
+.tab.logtab{margin-left:6px;position:sticky;right:0}.tab.logtab:not(.aan){background:#0C1530}
 .logbalk{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;background:var(--paneel);border:1px solid var(--rand)}
 .legenda{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--zacht)}
 .legenda span{display:inline-flex;align-items:center;gap:6px}
@@ -727,6 +727,13 @@ class TrinitySterrenhemel extends HTMLElement {
     });
     const podium = r.querySelector(".podium");
     podium.addEventListener("pointerdown", (e) => this._omlaag(e));
+    // Veel tabbladen: met het muiswiel opzij schuiven.
+    r.querySelector(".tabs").addEventListener("wheel", (e) => {
+      const t = e.currentTarget;
+      if (t.scrollWidth <= t.clientWidth) return;
+      e.preventDefault();
+      t.scrollLeft += e.deltaY || e.deltaX;
+    }, { passive: false });
     this._waarnemer = new ResizeObserver(() => this._pas());
     this._waarnemer.observe(hemel);
     window.addEventListener("pointermove", (this._beweegFn = (e) => this._beweeg(e)));
