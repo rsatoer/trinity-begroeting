@@ -18,6 +18,8 @@ from .const import (
     WACHT_OP_ANTWOORD,
 )
 
+from .volume import Volume, met_volume
+
 _LOGGER = logging.getLogger(__name__)
 
 # trinity.vraag neemt teksten tot 2000 tekens aan.
@@ -62,6 +64,7 @@ async def spreek(
     tekst: str,
     reserve: str,
     luisteren: bool,
+    volume: Volume | None = None,
 ) -> str:
     """Laat Trinity de begroeting uitspreken (speaker None = de wandtablet). Geeft terug hoe het ging."""
     if not speaker:
@@ -76,6 +79,13 @@ async def spreek(
         )
         return "doorgegeven aan de wandtablet"
 
+    return await met_volume(hass, speaker, volume, lambda: _op_speaker(hass, opties, speaker, tekst, reserve))
+
+
+async def _op_speaker(
+    hass: HomeAssistant, opties: dict[str, Any], speaker: str, tekst: str, reserve: str
+) -> tuple[str, int]:
+    """Trinity om de zin vragen en die op de speaker laten horen. Geeft de uitkomst en het aantal tekens."""
     zin = None
     try:
         from homeassistant.components import conversation
@@ -102,7 +112,7 @@ async def spreek(
 
     tts = opties.get(CONF_TTS) or next(iter(hass.states.async_entity_ids("tts")), None)
     if not tts:
-        return "niet gesproken: geen tekst-naar-spraak gevonden"
+        return "niet gesproken: geen tekst-naar-spraak gevonden", 0
     await hass.services.async_call(
         "tts",
         "speak",
@@ -110,4 +120,4 @@ async def spreek(
         target={"entity_id": tts},
         blocking=True,
     )
-    return f"uitgesproken op {speaker}" + (" (reservetekst)" if gebruikt_reserve else "")
+    return f"uitgesproken op {speaker}" + (" (reservetekst)" if gebruikt_reserve else ""), len(zin)

@@ -28,6 +28,7 @@ STERVORMEN = ("fonkel", "straal", "pulsar", "komeet", "hoop")
 STERKLEUREN = ("wit", "blauw", "geel", "rood", "groen", "paars")
 PLANEETVORMEN = ("banden", "ring", "maantje", "maantjes", "wolken", "kraters", "stippen")
 EINDES = ("zwart_gat", "supernova")
+VOLUME_NA = ("geheugen", "vast", "laten")
 # Het einde van de lijn: waar Trinity spreekt.
 TABLET = "tablet"
 VERGELIJKINGEN = ("is", "niet", "boven", "onder")
@@ -420,6 +421,30 @@ def standaard(moment: str, personen: list[PersoonInfo]) -> dict[str, Any]:
     return {"versie": VERSIE, "moment": moment, "lichamen": b.lichamen, "lijnen": b.lijnen}
 
 
+def standaard_eigen(basis: str | None, naam: str, personen: list[PersoonInfo]) -> dict[str, Any]:
+    """Het begin van een eigen moment: een kopie van het vaste moment waar het op lijkt, of één ster."""
+    if basis:
+        sb = standaard(basis, personen)
+        next(l for l in sb["lichamen"].values() if l["soort"] == "zon")["naam"] = naam
+        return sb
+    b = _Bouwer()
+    zon = b.voeg("zon", 100, 240, naam=naam)
+    ster = b.voeg(
+        "ster",
+        320,
+        240,
+        naam="Mededeling",
+        tekst=f"Vertel dit: {naam}.",
+        reserve=f"{naam}.",
+        vorm="straal",
+        kleur="geel",
+    )
+    einde = b.voeg("satelliet", 560, 240, naam="Einde", vorm="zwart_gat", speaker=TABLET)
+    b.lijn(zon, ster)
+    b.lijn(ster, einde)
+    return {"versie": VERSIE, "lichamen": b.lichamen, "lijnen": b.lijnen}
+
+
 def alle_standaard(personen: list[PersoonInfo]) -> dict[str, dict[str, Any]]:
     return {moment: standaard(moment, personen) for moment in MOMENTEN}
 
@@ -427,6 +452,10 @@ def alle_standaard(personen: list[PersoonInfo]) -> dict[str, dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # Controleren
 # ---------------------------------------------------------------------------
+
+
+def _procent_of_leeg(waarde: Any) -> bool:
+    return waarde is None or (isinstance(waarde, int | float) and not isinstance(waarde, bool) and 0 <= waarde <= 100)
 
 
 def controleer(sb: Any) -> list[str]:
@@ -472,8 +501,17 @@ def controleer(sb: Any) -> list[str]:
                 fouten.append(f"{sleutel}: een eigen planeet heeft minstens één entiteit nodig.")
             elif any(not isinstance(e, dict) or not e.get("entity_id") or not e.get("woord") for e in entiteiten):
                 fouten.append(f"{sleutel}: elke entiteit van een eigen planeet heeft een woord nodig.")
-        elif soort == "satelliet" and lichaam.get("vorm", "zwart_gat") not in EINDES:
-            fouten.append(f"{sleutel}: een einde is een zwart gat of een supernova.")
+        elif soort == "zon" and not _procent_of_leeg(lichaam.get("volume")):
+            fouten.append("Het volume van de zon moet tussen 0 en 100 liggen.")
+        elif soort == "satelliet":
+            if lichaam.get("vorm", "zwart_gat") not in EINDES:
+                fouten.append(f"{sleutel}: een einde is een zwart gat of een supernova.")
+            if lichaam.get("volume_na", "geheugen") not in VOLUME_NA:
+                fouten.append(f"{sleutel}: onbekende keuze voor het volume daarna.")
+            elif lichaam.get("volume_na") == "vast" and lichaam.get("volume_vast") is None:
+                fouten.append(f"{sleutel}: vul het vaste volume in.")
+            if not _procent_of_leeg(lichaam.get("volume_vast")):
+                fouten.append(f"{sleutel}: het vaste volume moet tussen 0 en 100 liggen.")
     for i, lijn in enumerate(lijnen):
         if not isinstance(lijn, dict) or lijn.get("van") not in lichamen or lijn.get("naar") not in lichamen:
             fouten.append(f"Lijn {i + 1} verbindt hemellichamen die niet bestaan.")

@@ -93,6 +93,27 @@ In de zijbalk staat **Begroetingen** (alleen voor beheerders). Daar pas je de st
   of uit (ook draaiende planeten, fonkelende sterren, het bewegende einde en af en toe een satelliet, spaceshuttle
   of ufo), kies je de wandtablet, en herstel je een moment naar het basisvoorbeeld.
 
+### Eigen momenten
+
+Met de **+** naast de tabbladen maak je een eigen moment: een naam, tijden, dagen en waarmee het begint.
+
+| Begint met | Wanneer | Voor wie |
+|---|---|---|
+| Opstaan, Thuiskomen, Naar bed | Zoals de vaste momenten. In zijn eigen tijd gaat het eigen moment voor. | Wie opstaat, thuiskomt of naar bed gaat |
+| Een entiteit verandert | Bijvoorbeeld de wasmachine wordt `klaar`, of een sensor komt boven een waarde | Wie er thuis is, of gekozen personen |
+| Een vaste tijd | Bijvoorbeeld om 18:00 | Wie er thuis is, of gekozen personen |
+
+Je kiest of het één keer per dag per persoon mag of elke keer. Weer bereikbaar worden na een storing telt niet als
+verandering. Zijn er meer mensen thuis, dan is het één mededeling voor hen samen.
+
+### Volume van een speaker
+
+- **Zon (begin)**: het volume tijdens de begroeting, en of het huidige volume onthouden wordt.
+- **Zwart gat of supernova (einde)**: terug naar het geheugen, naar een vast volume, of zo laten.
+
+Het volume gaat terug als de speaker klaar is met praten (hooguit twee minuten), ook als er iets misgaat. Is het
+huidige volume niet bekend, dan blijft het volume ongemoeid. De wandtablet gebruikt zijn eigen volume uit de app.
+
 ### Logboek
 
 De tab **Logboek** in het paneel laat per dag zien wat er gebeurde (lader, beweging, deur, alarm, thuiskomst),

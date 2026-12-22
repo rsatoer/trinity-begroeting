@@ -125,7 +125,7 @@ async def kop(hass: HomeAssistant, motor: Motor) -> dict[str, Any]:
         "assistent": opties.get(CONF_ASSISTENT),
         "tts": opties.get(CONF_TTS),
         "negeren": opties.get(CONF_NEGEREN) or [],
-        "momenten": {m: {k: v for k, v in motor.moment_opties(m).items()} for m in MOMENTEN_VOLGORDE},
+        "momenten": {m: {k: v for k, v in motor.moment_opties(m).items()} for m in (*MOMENTEN_VOLGORDE, *motor.eigen)},
         "personen": [
             {
                 "naam": p.naam,
@@ -170,6 +170,7 @@ def als_tekst(k: dict[str, Any], regels: list[dict[str, Any]], dag: str | None, 
         "Middag/avond = alarm uit met eigen code (meteen), of thuis via de telefoon: een deur zet op scherp, "
         "beweging binnen start de begroeting; geen beweging = blijft wachten tot de volgende deur. "
         "Nacht = alarm naar armed_home; wie de telefoon aan de lader heeft krijgt de nachtwens. "
+        "Eigen momenten hebben een trigger (opstaan, thuis, bed, entiteit, tijd) en gaan voor de vaste. "
         "'Doorgegeven aan de wandtablet' = de Trinity-app heeft de opdracht gekregen; was Trinity al in gesprek, "
         "dan slaat de app hem over.",
         "",
@@ -183,9 +184,9 @@ def als_tekst(k: dict[str, Any], regels: list[dict[str, Any]], dag: str | None, 
         "Momenten:",
     ]
     for m, mo in k["momenten"].items():
-        extra = ", ".join(f"{s}={v}" for s, v in mo.items() if s not in ("van", "tot", "dagen"))
+        extra = ", ".join(f"{s}={v}" for s, v in mo.items() if s not in ("van", "tot", "dagen", "naam"))
         r.append(
-            f"  {m}: {str(mo.get('van'))[:5]}–{str(mo.get('tot'))[:5]} {','.join(mo.get('dagen') or [])} · {extra}"
+            f"  {mo.get('naam', m)}: {str(mo.get('van'))[:5]}–{str(mo.get('tot'))[:5]} {','.join(mo.get('dagen') or [])} · {extra}"
         )
     r.append("Personen:")
     for p in k["personen"]:

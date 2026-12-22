@@ -86,7 +86,10 @@ def _gegevens(hass: HomeAssistant) -> Gegevens:
 def _registreer_diensten(hass: HomeAssistant) -> None:
     async def proef(call: ServiceCall) -> ServiceResponse:
         gegevens = _gegevens(hass)
-        return await gegevens.motor.proef(call.data["moment"], call.data["persoon"], call.data["spreken"])
+        moment = gegevens.motor.moment_bij_naam(call.data["moment"])
+        if moment is None:
+            raise ServiceValidationError(f"Onbekend moment '{call.data['moment']}'.")
+        return await gegevens.motor.proef(moment, call.data["persoon"], call.data["spreken"])
 
     async def exporteer(call: ServiceCall) -> ServiceResponse:
         return {"sterrenbeelden": _gegevens(hass).opslag.data["sterrenbeelden"]}
@@ -98,7 +101,7 @@ def _registreer_diensten(hass: HomeAssistant) -> None:
             nieuw = nieuw["sterrenbeelden"]
         fouten: list[str] = []
         for moment, sb in nieuw.items():
-            if moment not in MOMENTEN:
+            if not gegevens.opslag.bestaat(moment):
                 fouten.append(f"Onbekend moment '{moment}'.")
                 continue
             fouten.extend(f"{moment}: {fout}" for fout in controleer(sb))
@@ -122,7 +125,7 @@ def _registreer_diensten(hass: HomeAssistant) -> None:
         proef,
         schema=vol.Schema(
             {
-                vol.Required("moment"): vol.In(MOMENTEN),
+                vol.Required("moment"): cv.string,
                 vol.Required("persoon"): cv.string,
                 vol.Optional("spreken", default=False): cv.boolean,
             }

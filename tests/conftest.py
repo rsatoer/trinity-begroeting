@@ -35,6 +35,8 @@ def snel(monkeypatch: pytest.MonkeyPatch) -> None:
     """Geen wachttijden in de tests."""
     monkeypatch.setattr("custom_components.trinity_begroeting.motor.WACHT_NA_TABLET", 0)
     monkeypatch.setattr("custom_components.trinity_begroeting.motor.DEUR_VERTRAGING", 0)
+    for naam, waarde in (("STAP", 0.01), ("WACHT_OP_START", 0.05), ("WACHT_OP_EINDE", 0.2), ("NA_EINDE", 0)):
+        monkeypatch.setattr(f"custom_components.trinity_begroeting.volume.{naam}", waarde)
 
 
 @pytest.fixture
