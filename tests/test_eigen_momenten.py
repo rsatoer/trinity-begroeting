@@ -228,6 +228,7 @@ async def test_volume_van_een_speaker_in_rust(hass: HomeAssistant) -> None:
     from homeassistant.helpers.entity_component import EntityComponent
 
     class Stil(MediaPlayerEntity):
+        _attr_should_poll = False
         _attr_state = MediaPlayerState.OFF
         _attr_volume_level = 0.42
         _attr_is_volume_muted = False
