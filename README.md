@@ -93,6 +93,13 @@ In de zijbalk staat **Begroetingen** (alleen voor beheerders). Daar pas je de st
   of uit (ook draaiende planeten, fonkelende sterren, het bewegende einde en af en toe een satelliet, spaceshuttle
   of ufo), kies je de wandtablet, en herstel je een moment naar het basisvoorbeeld.
 
+### Op een telefoon
+
+De hemel vult het scherm. Eén vinger schuift, twee vingers zoomen, **Passend** laat alles zien. Met de **+** kies je
+een hemellichaam; tik erop om het aan te passen in het venster dat omhoog schuift, en veeg dat weer weg aan de greep.
+Verbinden gaat met **Verbind met…** en daarna een tik op het volgende hemellichaam. Persoon en instellingen staan
+onder **⋯**. Op een groter scherm klap je de lijst en de details in met de knopjes **‹** en **›**.
+
 ### Eigen momenten
 
 Met de **+** naast de tabbladen maak je een eigen moment: een naam, tijden, dagen en waarmee het begint.

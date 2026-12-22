@@ -379,8 +379,20 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .knop.rood{border-color:#7A2E3A;color:#FFB3BF}
 .rond{width:38px;padding:0;justify-content:center}
 .knop[disabled]{opacity:.45;cursor:default}
-.romp{flex:1;display:flex;flex-wrap:wrap;gap:14px;align-items:stretch;min-height:0}
-.la{flex:0 0 200px;padding:14px;border-radius:16px;background:var(--paneel);border:1px solid var(--rand);display:flex;flex-direction:column;gap:12px;overflow:auto;max-height:calc(100vh - 110px)}
+.romp{flex:1;display:flex;gap:14px;align-items:stretch;min-height:0}
+.lavel{flex:0 0 200px;position:relative;min-width:0}
+.zijvel{flex:1 1 280px;max-width:400px;position:relative;min-width:0}
+.klap{position:absolute;top:14px;z-index:3;width:20px;height:44px;padding:0;border-radius:10px;border:1px solid #2B3F73;background:#13234A;color:#A9D4FF;font-size:15px;line-height:1}
+.klap:hover{background:#1E3266}
+.lavel .klap{right:-12px}.zijvel .klap{left:-12px}
+.la-dicht .lavel,.zij-dicht .zijvel{flex:0 0 12px}
+.la-dicht .la,.zij-dicht .zij{display:none}
+.greep,.onder,.meerknop,.telinst,.kiesbalk{display:none}
+.meer{display:contents}
+.passend{display:none;position:absolute;left:14px;bottom:14px;z-index:3;background:rgba(12,21,48,.9)}
+.gezoomd .passend{display:inline-flex}
+.kiesbalk.aan{display:flex;position:absolute;left:12px;right:12px;top:12px;z-index:4;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:12px;background:#14110A;border:1px solid #5A4416;color:#FFE2A0;font-size:14px}
+.la{padding:14px;border-radius:16px;background:var(--paneel);border:1px solid var(--rand);display:flex;flex-direction:column;gap:12px;overflow:auto;max-height:calc(100vh - 110px)}
 .la .kopje{font-size:12px;font-weight:600;margin-bottom:6px}
 .la ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
 .la li{display:flex;align-items:center;gap:10px;padding:5px 8px;border-radius:8px;background:#0F1A38;font-size:13px;cursor:grab;user-select:none}
@@ -390,7 +402,7 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .ik.ster{width:5px;height:5px;margin:0 3.5px;background:#fff;box-shadow:0 0 6px 2px rgba(190,225,255,.9);flex:0 0 5px}
 .ik.nevel{width:24px;height:16px;flex:0 0 24px;margin:0 -4px 0 -6px;border-radius:0;background-size:cover;background-position:center}
 .ik.sat{border-radius:2px;width:12px;height:6px;background:linear-gradient(90deg,#5E9BEA 30%,#CFE3FF 30% 70%,#5E9BEA 70%)}
-.hemel{flex:999 1 440px;min-width:0;position:relative;border-radius:20px;border:1px solid var(--rand);overflow:hidden;background:#070D1F;min-height:560px}
+.hemel{flex:999 1 300px;min-width:0;position:relative;border-radius:20px;border:1px solid var(--rand);overflow:hidden;background:#070D1F;min-height:560px}
 .lagen{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .laag{position:absolute;left:0;top:0;height:100%;background-repeat:repeat}
 .l1{width:calc(100% + 200px);background-image:radial-gradient(1px 1px at 30px 40px,#fff,transparent),radial-gradient(1px 1px at 120px 150px,#cfe3ff,transparent),radial-gradient(1px 1px at 170px 80px,#fff,transparent);background-size:200px 200px;opacity:.45}
@@ -417,7 +429,7 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .draait .trinity .armen{animation:draai 90s linear infinite}
 .trinitynaam{position:absolute;right:46px;bottom:8px;font-size:11px;letter-spacing:3px;color:#8EA3CC;pointer-events:none}
 .logboek{display:none;flex:1;flex-direction:column;gap:12px;min-width:0}
-.logmodus .la,.logmodus .hemel,.logmodus .zij,.logmodus .kop label,.logmodus [data-actie=proef],.logmodus [data-actie=bewaar],.logmodus [data-actie=inst]{display:none}
+.logmodus .lavel,.logmodus .hemel,.logmodus .zijvel,.logmodus .onder,.logmodus .meerknop,.logmodus .kop label,.logmodus [data-actie=proef],.logmodus [data-actie=bewaar],.logmodus [data-actie=inst]{display:none}
 .logmodus .logboek{display:flex}
 .tab.logtab{margin-left:6px;position:sticky;right:0}.tab.logtab:not(.aan){background:#0C1530}
 .logbalk{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;background:var(--paneel);border:1px solid var(--rand)}
@@ -435,10 +447,9 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .regel.overgeslagen .tekst{color:#C3CCE0}.regel.fout .tekst{color:#FFB3B3}.regel.begroet .tekst{color:#C9F5E4}
 .leeg{padding:24px;color:var(--zacht);font-size:14px}
 @media (min-width:900px){.kop{flex-wrap:nowrap}.tabs{flex:0 1 auto;min-width:0}.titel,.kop label,.kop .knop{flex:0 0 auto}.ruimte{flex:1 1 0}}
-@media (max-width:1250px){.app{padding:12px 14px 14px}.kop{gap:10px 12px}.titel .sub,.kop .lbl{display:none}.titel h1{font-size:19px}.tab{padding:0 11px}.la{flex-basis:170px;padding:12px}.knop{padding:0 13px}}
-@media (max-width:820px){.la{flex:1 1 100%;max-height:none;flex-direction:row;flex-wrap:wrap}.la>div{flex:1 1 160px}.zij{max-width:none;max-height:none}}
+@media (max-width:1250px){.app{padding:12px 14px 14px}.kop{gap:10px 12px}.titel .sub,.kop .lbl{display:none}.titel h1{font-size:19px}.tab{padding:0 11px}.lavel{flex-basis:170px}.la{padding:12px}.knop{padding:0 13px}}
 @media (prefers-reduced-motion:reduce){.rm .laag,.rm .wolk,.rm .vallend,.rm .tw,.rm .armen,.rm .route,.rm .lichaam *{animation:none!important}}
-.scroller{position:absolute;inset:0;overflow:auto;outline:none}
+.scroller{position:absolute;inset:0;overflow:auto;outline:none;touch-action:none}
 .omhulsel{position:relative}
 .podium{position:absolute;left:0;top:0;touch-action:none;transform-origin:0 0}
 .sbnaam{position:absolute;left:24px;top:18px;font-size:32px;letter-spacing:10px;color:rgba(214,228,255,.28);pointer-events:none;text-transform:uppercase}
@@ -528,7 +539,7 @@ svg{overflow:visible}
 .let{padding:9px 11px;border-radius:10px;background:#14110A;border:1px solid #5A4416;color:#FFE2A0;font-size:12.5px;line-height:1.45}
 .schuif-in{display:flex;align-items:center;gap:10px}.schuif-in input{flex:1;min-width:0;accent-color:#FFD27A}.schuif-in output{width:44px;text-align:right;color:var(--tekst);font-variant-numeric:tabular-nums}
 .satelliet .naam{color:#FFD9A0;font-weight:500}
-.zij{flex:1 1 280px;max-width:400px;display:flex;flex-direction:column;gap:14px;overflow:auto;max-height:calc(100vh - 110px)}
+.zij{display:flex;flex-direction:column;gap:14px;overflow:auto;max-height:calc(100vh - 110px)}
 .kaart{padding:16px;border-radius:16px;background:var(--paneel);border:1px solid var(--rand);display:flex;flex-direction:column;gap:12px}
 .kaart.goud{background:#14110A;border-color:#5A4416}
 .kaart h2{margin:0;font-size:20px;font-weight:500}
@@ -553,6 +564,60 @@ pre{margin:0;padding:12px;border-radius:10px;background:#221A08;white-space:pre-
 .schakel.aan .baan i{left:21px;background:#fff}
 .melding{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);padding:10px 16px;border-radius:12px;background:#1E3266;border:1px solid #3D5BA8;font-size:14px;max-width:80vw;z-index:9}
 .melding.fout{background:#3A1520;border-color:#7A2E3A}
+.tel{--veilig:max(var(--safe-area-inset-bottom,0px),env(safe-area-inset-bottom,0px));height:100vh;height:100dvh;min-height:0;overflow:hidden;gap:0;padding:max(var(--safe-area-inset-top,0px),env(safe-area-inset-top,0px)) 0 0}
+.tel .kop{flex:0 0 auto;flex-wrap:nowrap;gap:8px;padding:8px 10px;position:relative;z-index:8}
+.tel .titel,.tel .ruimte,.tel .kop>[data-actie=proef],.tel .kop>[data-actie=bewaar],.tel .kop>[data-actie=inst],.tel .klap{display:none}
+.tel .menu{display:block;flex:0 0 40px}
+.tel .tabs{flex:1 1 auto;min-width:0}
+.tel .tab{height:38px;padding:0 14px}
+.tel .tab.logtab{position:static}
+.tel:not(.logmodus) .meerknop{display:inline-flex;flex:0 0 40px;width:40px;height:40px;font-size:20px}
+.tel .meer{display:none;position:absolute;right:10px;top:100%;flex-direction:column;gap:12px;padding:14px;border-radius:16px;background:#0F1A38;border:1px solid #2B3F73;box-shadow:0 12px 30px rgba(0,0,0,.5)}
+.tel .kop.open .meer{display:flex}
+.tel .meer .lbl,.tel .telinst{display:inline-flex}
+.tel .meer select{flex:1}
+.tel .romp{position:relative;overflow:hidden;gap:0}
+.tel .hemel{flex:1 1 auto;min-height:0;border-radius:0;border-width:1px 0}
+.tel .scroller{overflow:hidden}
+.tel .passend{display:inline-flex}
+.tel.greepzicht .passend{bottom:46px}
+.tel .haak{display:none}
+.tel .lichaam::before{content:"";position:absolute;inset:-14px}
+.tel .raak{stroke-width:34}
+.tel .lavel,.tel .zijvel{position:absolute;left:0;right:0;bottom:0;z-index:6;max-width:none;display:flex;flex-direction:column;border-radius:20px 20px 0 0;background:var(--paneel);border:1px solid #2B3F73;border-bottom:0;box-shadow:0 -10px 30px rgba(0,0,0,.45);transform:translateY(102%);visibility:hidden;transition:transform .24s ease,height .24s ease,visibility .24s}
+.tel .lavel{height:auto;max-height:80%}
+.tel .lavel.open,.tel .zijvel.open{transform:none;visibility:visible}
+.tel .zijvel{height:52%}
+.tel .zijvel.vol{height:96%}
+.tel .zijvel.klein-open{height:34px}
+.tel .greep{display:flex;flex:0 0 32px;align-items:center;justify-content:center;touch-action:none;cursor:grab}
+.tel .greep i{width:44px;height:5px;border-radius:3px;background:#4A5F92}
+.tel .la,.tel .zij{display:flex;flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;border:0;border-radius:0;background:transparent}
+.tel .la{padding:0 14px 18px}
+.tel .la .uitleg{display:none}
+.tel .la ul{flex-direction:row;flex-wrap:wrap;gap:8px}
+.tel .la li{min-height:42px;padding:8px 14px;border-radius:21px;font-size:15px;border:1px solid #22345F}
+.tel .la li .weg{width:32px;height:32px;margin:-4px -8px -4px 0}
+.tel .la .kopje{font-size:13px;margin-bottom:8px}
+.tel .zij{padding:0 0 10px;gap:8px}
+.tel .zij .kaart{border:0;background:transparent;padding:4px 16px 14px;flex:0 0 auto}
+.tel .zij .kaart.goud{background:#14110A}
+.tel .kaart select,.tel .kaart textarea,.tel .kaart input:not([type=checkbox]):not([type=range]){font-size:16px;min-height:44px}
+.tel .kaart .knop{height:44px}.tel .kaart .rond{width:44px}
+.tel .chip{padding:8px 12px;font-size:13px}
+.tel .dag{min-height:36px;font-size:14px}.tel .dag input{width:20px;height:20px}
+.tel .kleur{width:34px;height:34px}
+.tel .veld,.tel .klein{font-size:13px}
+.tel .onder{display:flex;flex:0 0 auto;align-items:center;gap:10px;padding:8px 14px calc(8px + var(--veilig));background:var(--nacht);position:relative;z-index:7}
+.tel .onder .knop{height:46px;flex:1 1 0;justify-content:center;white-space:nowrap}
+.tel .plusknop{flex:0 0 54px;height:54px;border-radius:50%;border:0;background:#3D7BE0;color:#fff;font-size:30px;line-height:1;transition:transform .2s}
+.tel .plusknop.open{transform:rotate(45deg)}
+.tel.logmodus .onder,.tel.logmodus .lavel,.tel.logmodus .zijvel{display:none}
+.tel .logboek{overflow:auto;padding:10px 10px calc(10px + var(--veilig))}
+.tel .regels{max-height:none;overflow:visible;flex:0 0 auto}
+.tel .legenda{display:none}
+.tel .melding{bottom:calc(84px + var(--veilig));max-width:92vw;width:max-content}
+@media (prefers-reduced-motion:reduce){.tel .lavel,.tel .zijvel{transition:none}}
 `;
 
 class TrinitySterrenhemel extends HTMLElement {
@@ -607,13 +672,21 @@ class TrinitySterrenhemel extends HTMLElement {
           </div>
           <nav class="tabs" aria-label="Moment"></nav>
           <div class="ruimte"></div>
-          <label><span class="lbl">Persoon</span> <select data-veld="persoon"></select></label>
+          <button class="knop rond meerknop" data-actie="meer" aria-label="Persoon en instellingen" aria-expanded="false">⋯</button>
+          <div class="meer">
+            <label><span class="lbl">Persoon</span> <select data-veld="persoon"></select></label>
+            <button class="knop telinst" data-actie="inst">⚙ Instellingen</button>
+          </div>
           <button class="knop goud" data-actie="proef">✦ <span class="proeflabel">Proefbegroeting</span></button>
           <button class="knop" data-actie="bewaar">Opslaan</button>
           <button class="knop rond" data-actie="inst" aria-label="Instellingen">⚙</button>
         </header>
         <div class="romp">
-          <aside class="la" aria-label="Hemellichamen"></aside>
+          <div class="lavel">
+            <button class="klap" data-klap="la"></button>
+            <div class="greep" data-greep="la"><i></i></div>
+            <aside class="la" aria-label="Hemellichamen"></aside>
+          </div>
           <main class="hemel">
             <div class="lagen">
               <div class="wolk" style="left:6%;top:18%;width:46%;height:58%;background:radial-gradient(ellipse at center,rgba(124,92,220,.26),transparent 68%)"></div>
@@ -627,11 +700,23 @@ class TrinitySterrenhemel extends HTMLElement {
               <div class="trinitynaam">TRINITY</div>
             </div>
             <div class="scroller" tabindex="0"><div class="omhulsel"><div class="podium"></div></div></div>
+            <div class="kiesbalk" role="status"></div>
+            <button class="knop passend" data-actie="passend">⤢ Passend</button>
           </main>
-          <section class="zij" aria-label="Details"></section>
+          <div class="zijvel">
+            <button class="klap" data-klap="zij"></button>
+            <div class="greep" data-greep="zij"><i></i></div>
+            <section class="zij" aria-label="Details"></section>
+          </div>
           <section class="logboek" aria-label="Logboek"></section>
         </div>
+        <footer class="onder">
+          <button class="knop goud" data-actie="proef">✦ <span class="proeflabel">Proef</span></button>
+          <button class="knop" data-actie="bewaar">Opslaan</button>
+          <button class="plusknop" data-actie="lijst" aria-label="Hemellichaam toevoegen">+</button>
+        </footer>
       </div>`;
+    this._zijOpen = !this._onthoud("zij_dicht");
     this._la();
     this._koppel();
     this._weergaveKlassen();
@@ -639,6 +724,8 @@ class TrinitySterrenhemel extends HTMLElement {
     this._kop();
     this._teken();
     this._zij();
+    this._klapKnoppen();
+    this._indeling();
   }
 
   _la() {
@@ -664,6 +751,120 @@ class TrinitySterrenhemel extends HTMLElement {
       <div><div class="kopje" style="color:#DCEBFF">Sterren · Trinity zegt</div><ul>${sterren}</ul></div>
       <div><div class="kopje" style="color:#C9B8FF">Nevels · keuze</div><ul>${nevels}</ul></div>
       <div><div class="kopje" style="color:#FFB27A">Einde · waar Trinity spreekt</div><ul><li draggable="true" data-nieuw="satelliet:zwart_gat"><span class="ik" style="background:radial-gradient(circle,#000 40%,#FF8A4C 55%,transparent 72%)"></span>Zwart gat</li><li draggable="true" data-nieuw="satelliet:supernova"><span class="ik" style="background:radial-gradient(circle,#fff 25%,#FFD27A 50%,transparent 72%)"></span>Supernova</li></ul></div>`;
+  }
+
+  // ------------------------------------------------------------------ indeling: telefoon en inklappen
+
+  _onthoud(sleutel, waarde) {
+    try {
+      if (waarde === undefined) return localStorage.getItem(`trinity_begroeting_${sleutel}`) === "1";
+      localStorage.setItem(`trinity_begroeting_${sleutel}`, waarde ? "1" : "0");
+    } catch (_) {}
+    return !!waarde;
+  }
+
+  get _tel() {
+    return !!this.shadowRoot.querySelector(".app")?.classList.contains("tel");
+  }
+
+  // Een telefoon (ook liggend) krijgt een hemel op volledig scherm met schuifvensters van onderen.
+  _indeling() {
+    const app = this.shadowRoot.querySelector(".app");
+    if (!app) return;
+    const b = this.clientWidth || window.innerWidth;
+    const tel = b < 820 || (window.innerHeight < 500 && !!window.matchMedia?.("(pointer:coarse)").matches);
+    if (tel === app.classList.contains("tel")) return;
+    app.classList.toggle("tel", tel);
+    this._eigenZoom = null;
+    this._beginbeeld = tel;
+    this._klapKnoppen();
+    this._teken();
+    this._zij();
+  }
+
+  _klapKnoppen() {
+    const app = this.shadowRoot.querySelector(".app");
+    const laDicht = !this._tel && this._onthoud("la_dicht"), zijDicht = !this._tel && !this._zijOpen;
+    app.classList.toggle("la-dicht", laDicht);
+    app.classList.toggle("zij-dicht", zijDicht);
+    const zet = (welk, dicht, tekens, naam) => {
+      const k = app.querySelector(`[data-klap=${welk}]`);
+      k.textContent = tekens[dicht ? 1 : 0];
+      k.title = `${naam} ${dicht ? "tonen" : "inklappen"}`;
+      k.setAttribute("aria-label", k.title);
+      k.setAttribute("aria-expanded", String(!dicht));
+    };
+    zet("la", laDicht, "‹›", "Lijst");
+    zet("zij", zijDicht, "›‹", "Details");
+  }
+
+  _lijst(open) {
+    this.shadowRoot.querySelector(".lavel").classList.toggle("open", open);
+    this.shadowRoot.querySelector(".plusknop").classList.toggle("open", open);
+  }
+
+  // stand: "dicht", "laag" (alleen de greep), "half" of "vol"
+  _vel(stand) {
+    this._velStand = stand;
+    const vel = this.shadowRoot.querySelector(".zijvel");
+    vel.classList.toggle("open", stand !== "dicht");
+    vel.classList.toggle("klein-open", stand === "laag");
+    vel.classList.toggle("vol", stand === "vol");
+    this.shadowRoot.querySelector(".app").classList.toggle("greepzicht", stand === "laag");
+    if (stand === "half") this._toonGekozen();
+  }
+
+  // Op een telefoon: het gekozen hemellichaam boven het venster houden.
+  _toonGekozen() {
+    const l = this._huidig.lichamen[this.s.sel];
+    if (!this._tel || !l) return;
+    const sc = this.shadowRoot.querySelector(".scroller"), z = this._zoom || 1;
+    const x = this._rand[0] + l.x * z - sc.scrollLeft, y = this._rand[1] + l.y * z - sc.scrollTop;
+    const b = sc.clientWidth, h = sc.clientHeight * 0.46;
+    if (x > 50 && x < b - 50 && y > 50 && y < h - 40) return;
+    sc.scrollTo({ left: sc.scrollLeft + x - b / 2, top: sc.scrollTop + y - h / 2, behavior: "smooth" });
+  }
+
+  _greep(e) {
+    const welk = e.currentTarget.dataset.greep, y0 = e.clientY;
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const klaar = (op) => {
+      el.removeEventListener("pointerup", klaar);
+      el.removeEventListener("pointercancel", klaar);
+      const dy = op.type === "pointercancel" ? 0 : op.clientY - y0;
+      if (welk === "la") {
+        if (dy > 30 || Math.abs(dy) < 6) this._lijst(false);
+        return;
+      }
+      const nu = this._velStand;
+      if (dy < -30) this._vel(nu === "laag" ? "half" : "vol");
+      else if (Math.abs(dy) < 6) this._vel(nu === "half" ? "vol" : "half");
+      else if (dy > 30) {
+        if (nu === "vol" && dy < 260) this._vel("half");
+        else this._velWeg();
+      }
+    };
+    el.addEventListener("pointerup", klaar);
+    el.addEventListener("pointercancel", klaar);
+  }
+
+  // Wegvegen. Een proef of een half ingevuld moment gaat niet verloren: daarvan blijft de greep staan.
+  _velWeg() {
+    this.shadowRoot.activeElement?.blur?.();
+    this.s.sel = this.s.lijn = null;
+    this.s.inst = false;
+    this._kop();
+    this._teken();
+    this._zij();
+    if (this.s.proef || this.s.mf) this._vel("laag");
+  }
+
+  _kiesDoel(van) {
+    this.s.kies = van || null;
+    const balk = this.shadowRoot.querySelector(".kiesbalk");
+    balk.classList.toggle("aan", !!van);
+    balk.innerHTML = van ? `<span>Tik waar <b>${esc(this._huidig.lichamen[van]?.naam || "dit")}</b> naartoe gaat</span><button class="knop" data-actie="kies-stop">Stop</button>` : "";
   }
 
   // ------------------------------------------------------------------ bezoekers
@@ -725,8 +926,12 @@ class TrinitySterrenhemel extends HTMLElement {
       const wat = e.dataTransfer.getData("text/plain");
       if (wat) this._nieuw(wat, this._punt(e));
     });
-    const podium = r.querySelector(".podium");
-    podium.addEventListener("pointerdown", (e) => this._omlaag(e));
+    hemel.addEventListener("pointerdown", (e) => this._omlaag(e));
+    r.querySelectorAll(".greep").forEach((g) => g.addEventListener("pointerdown", (e) => this._greep(e)));
+    // Typen op een telefoon: het venster helemaal open, anders zit het toetsenbord ervoor.
+    r.querySelector(".zij").addEventListener("focusin", (e) => {
+      if (this._tel && e.target.matches("textarea,input[type=text],input[type=number]")) this._vel("vol");
+    });
     // Veel tabbladen: met het muiswiel opzij schuiven.
     r.querySelector(".tabs").addEventListener("wheel", (e) => {
       const t = e.currentTarget;
@@ -734,10 +939,15 @@ class TrinitySterrenhemel extends HTMLElement {
       e.preventDefault();
       t.scrollLeft += e.deltaY || e.deltaX;
     }, { passive: false });
-    this._waarnemer = new ResizeObserver(() => this._pas());
+    this._waarnemer = new ResizeObserver(() => {
+      this._indeling();
+      this._pas();
+    });
     this._waarnemer.observe(hemel);
+    this._waarnemer.observe(this);
     window.addEventListener("pointermove", (this._beweegFn = (e) => this._beweeg(e)));
     window.addEventListener("pointerup", (this._omhoogFn = (e) => this._omhoog(e)));
+    window.addEventListener("pointercancel", (this._breekFn = (e) => this._breek(e)));
     window.addEventListener("keydown", (this._toetsFn = (e) => this._toets(e)));
   }
 
@@ -747,6 +957,7 @@ class TrinitySterrenhemel extends HTMLElement {
     this._waarnemer?.disconnect();
     window.removeEventListener("pointermove", this._beweegFn);
     window.removeEventListener("pointerup", this._omhoogFn);
+    window.removeEventListener("pointercancel", this._breekFn);
     window.removeEventListener("keydown", this._toetsFn);
   }
 
@@ -755,7 +966,9 @@ class TrinitySterrenhemel extends HTMLElement {
       window.addEventListener("pointermove", this._beweegFn);
       window.addEventListener("pointerup", this._omhoogFn);
       window.addEventListener("keydown", this._toetsFn);
+      window.addEventListener("pointercancel", this._breekFn);
       this._waarnemer?.observe(this.shadowRoot.querySelector(".scroller"));
+      this._waarnemer?.observe(this);
       this._bezoekerPlan(true);
     }
   }
@@ -770,18 +983,45 @@ class TrinitySterrenhemel extends HTMLElement {
     return { x: Math.round((e.clientX - rect.left) / z), y: Math.round((e.clientY - rect.top) / z) };
   }
 
-  // Past het sterrenbeeld niet, dan zoomt de hemel uit (tot 60 %); daaronder kun je schuiven.
+  // Past het sterrenbeeld niet, dan zoomt de hemel uit (tot 60 %). Met twee vingers kies je zelf een zoom.
+  // Op een telefoon ligt er een rand om de hemel, zodat je alles naar het vrije stuk kunt schuiven.
   _pas() {
     const scroller = this.shadowRoot.querySelector(".scroller");
     const podium = this.shadowRoot.querySelector(".podium");
-    if (!scroller || !podium || !this._maat) return;
+    if (!scroller || !podium || !this._maat || !scroller.clientWidth) return;
     const [W, H] = this._maat;
-    const z = Math.max(0.6, Math.min(1, (scroller.clientWidth - 4) / W, (scroller.clientHeight - 4) / H));
+    const tel = this._tel;
+    const past = Math.min(1, (scroller.clientWidth - 4) / W, (scroller.clientHeight - 4) / H);
+    const z = this._eigenZoom || Math.max(tel ? 0.7 : 0.6, past);
     this._zoom = z;
-    podium.style.transform = z < 1 ? `scale(${z})` : "";
+    this._rand = tel ? [200, 400] : [0, 0];
+    podium.style.transform = z !== 1 ? `scale(${z})` : "";
+    podium.style.left = this._rand[0] + "px";
+    podium.style.top = this._rand[1] + "px";
     const omhulsel = this.shadowRoot.querySelector(".omhulsel");
-    omhulsel.style.width = Math.ceil(W * z) + "px";
-    omhulsel.style.height = Math.ceil(H * z) + "px";
+    omhulsel.style.width = Math.ceil(W * z) + 2 * this._rand[0] + "px";
+    omhulsel.style.height = Math.ceil(H * z) + 2 * this._rand[1] + "px";
+    this.shadowRoot.querySelector(".hemel").classList.toggle("gezoomd", !!this._eigenZoom);
+    if (tel && this._beginbeeld) {
+      // Beginnen bij de zon, links in beeld.
+      this._beginbeeld = false;
+      const zon = Object.values(this._huidig.lichamen).find((l) => l.soort === "zon");
+      scroller.scrollLeft = this._rand[0] + ((zon?.x ?? 100) - 80) * z;
+      scroller.scrollTop = this._rand[1] + (zon?.y ?? H / 2) * z - scroller.clientHeight / 2;
+    }
+  }
+
+  _passend() {
+    const sc = this.shadowRoot.querySelector(".scroller");
+    if (!this._tel) {
+      this._eigenZoom = null;
+      return this._pas();
+    }
+    const [W, H] = this._maat;
+    this._eigenZoom = Math.max(0.2, Math.min(1, (sc.clientWidth - 8) / W, (sc.clientHeight - 60) / H));
+    this._pas();
+    sc.scrollLeft = this._rand[0] + (W * this._zoom - sc.clientWidth) / 2;
+    sc.scrollTop = this._rand[1] + (H * this._zoom - sc.clientHeight) / 2;
   }
 
   _weergaveKlassen() {
@@ -818,11 +1058,20 @@ class TrinitySterrenhemel extends HTMLElement {
     r.querySelector('[data-veld="persoon"]').innerHTML = namen
       .map((n) => `<option ${n === this.s.persoon ? "selected" : ""}>${esc(n)}</option>`)
       .join("");
-    r.querySelector(".proeflabel").textContent = this.s.proef ? "Stop proef" : "Proefbegroeting";
-    const bewaar = r.querySelector('[data-actie="bewaar"]');
-    bewaar.classList.toggle("blauw", this.gewijzigd.size > 0);
-    bewaar.textContent = this.gewijzigd.size ? "Opslaan •" : "Opslaan";
-    r.querySelector('[data-actie="inst"]').classList.toggle("blauw", this.s.inst);
+    r.querySelectorAll(".proeflabel").forEach((el) => {
+      el.textContent = this.s.proef ? "Stop proef" : el.closest(".onder") ? "Proef" : "Proefbegroeting";
+    });
+    r.querySelectorAll('.kop [data-actie="bewaar"],.onder [data-actie="bewaar"]').forEach((bewaar) => {
+      bewaar.classList.toggle("blauw", this.gewijzigd.size > 0);
+      bewaar.textContent = this.gewijzigd.size ? "Opslaan •" : "Opslaan";
+    });
+    r.querySelectorAll('.kop [data-actie="inst"]').forEach((el) => el.classList.toggle("blauw", this.s.inst));
+    const aan = `${this.s.logboek}${this.s.moment}`;
+    if (this._tabIn !== aan) {
+      this._tabIn = aan;
+      const balk = r.querySelector(".tabs"), tab = balk.querySelector(".tab.aan");
+      if (tab) balk.scrollLeft = tab.offsetLeft - balk.offsetLeft - (balk.clientWidth - tab.offsetWidth) / 2;
+    }
   }
 
   // ------------------------------------------------------------------ hemel
@@ -1015,7 +1264,16 @@ class TrinitySterrenhemel extends HTMLElement {
   // ------------------------------------------------------------------ slepen en verbinden
 
   _omlaag(e) {
-    this.shadowRoot.querySelector(".scroller").focus({ preventScroll: true });
+    const scroller = this.shadowRoot.querySelector(".scroller");
+    scroller.focus({ preventScroll: true });
+    this._lijst(false);
+    if (e.pointerType === "touch") {
+      this._vingers = this._vingers || new Map();
+      if (e.isPrimary) this._vingers.clear();
+      this._vingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this._vingers.size === 2) return this._knijpBegin();
+      if (this._vingers.size > 2) return;
+    }
     const haak = e.target.closest(".haak");
     const lichaam = e.target.closest(".lichaam");
     if (haak) {
@@ -1027,11 +1285,54 @@ class TrinitySterrenhemel extends HTMLElement {
       e.preventDefault();
       const l = this._huidig.lichamen[lichaam.dataset.id];
       const p = this._punt(e);
-      this._sleep = { id: lichaam.dataset.id, dx: p.x - l.x, dy: p.y - l.y, start: p, bewogen: false, el: lichaam };
+      this._sleep = { id: lichaam.dataset.id, dx: p.x - l.x, dy: p.y - l.y, cx: e.clientX, cy: e.clientY, marge: e.pointerType === "touch" ? 9 : 4, bewogen: false, el: lichaam };
+    } else if (e.pointerType === "touch") {
+      this._schuif = { x: e.clientX, y: e.clientY, l: scroller.scrollLeft, t: scroller.scrollTop };
     }
   }
 
+  _knijpBegin() {
+    // Een tweede vinger: niet meer slepen maar zoomen. Wat al versleept was, blijft liggen.
+    if (this._sleep?.bewogen) this._wijzig(true);
+    this._sleep = this._schuif = this.s.verbind = null;
+    const [a, b] = [...this._vingers.values()];
+    const sc = this.shadowRoot.querySelector(".scroller"), vak = sc.getBoundingClientRect();
+    const mx = (a.x + b.x) / 2 - vak.left, my = (a.y + b.y) / 2 - vak.top;
+    this._knijp = {
+      d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)),
+      z: this._zoom,
+      px: (sc.scrollLeft + mx - this._rand[0]) / this._zoom,
+      py: (sc.scrollTop + my - this._rand[1]) / this._zoom,
+    };
+  }
+
+  _breek(e) {
+    this._vingers?.delete(e.pointerId);
+    if (this._sleep?.bewogen) this._wijzig(true);
+    this._sleep = this._schuif = this._knijp = this.s.verbind = null;
+  }
+
   _beweeg(e) {
+    if (this._vingers?.has(e.pointerId)) this._vingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const sc = this.shadowRoot.querySelector(".scroller");
+    if (this._knijp) {
+      if (this._vingers.size < 2) return;
+      const [a, b] = [...this._vingers.values()];
+      const vak = sc.getBoundingClientRect(), k = this._knijp;
+      this._eigenZoom = Math.max(0.2, Math.min(2, (k.z * Math.hypot(a.x - b.x, a.y - b.y)) / k.d));
+      this._pas();
+      sc.scrollLeft = k.px * this._zoom + this._rand[0] - ((a.x + b.x) / 2 - vak.left);
+      sc.scrollTop = k.py * this._zoom + this._rand[1] - ((a.y + b.y) / 2 - vak.top);
+      return;
+    }
+    if (this._schuif) {
+      const dx = e.clientX - this._schuif.x, dy = e.clientY - this._schuif.y;
+      if (!this._schuif.bewogen && Math.hypot(dx, dy) < 6) return;
+      this._schuif.bewogen = true;
+      sc.scrollLeft = this._schuif.l - dx;
+      sc.scrollTop = this._schuif.t - dy;
+      return;
+    }
     if (this.s.verbind) {
       const a = this._huidig.lichamen[this.s.verbind.van];
       const p = this._punt(e);
@@ -1040,7 +1341,7 @@ class TrinitySterrenhemel extends HTMLElement {
     }
     if (!this._sleep) return;
     const p = this._punt(e);
-    if (!this._sleep.bewogen && Math.hypot(p.x - this._sleep.start.x, p.y - this._sleep.start.y) < 4) return;
+    if (!this._sleep.bewogen && Math.hypot(e.clientX - this._sleep.cx, e.clientY - this._sleep.cy) < this._sleep.marge) return;
     this._sleep.bewogen = true;
     const l = this._huidig.lichamen[this._sleep.id];
     l.x = Math.max(20, Math.round(p.x - this._sleep.dx));
@@ -1051,6 +1352,13 @@ class TrinitySterrenhemel extends HTMLElement {
   }
 
   _omhoog(e) {
+    this._vingers?.delete(e.pointerId);
+    if (this._knijp || this._schuif?.bewogen) this._negeerKlik = performance.now() + 350;
+    if (this._knijp) {
+      if (!this._vingers.size) this._knijp = null;
+      return;
+    }
+    this._schuif = null;
     if (this.s.verbind) {
       const van = this.s.verbind.van;
       this.s.verbind = null;
@@ -1066,6 +1374,14 @@ class TrinitySterrenhemel extends HTMLElement {
       this._wijzig(true);
       this._teken();
     } else {
+      // De klik die een aanraking nog nastuurt, kan na het verschuiven op iets anders vallen.
+      if (e.pointerType === "touch") this._negeerKlik = performance.now() + 350;
+      if (this.s.kies) {
+        const van = this.s.kies;
+        this._kiesDoel(null);
+        if (van !== id) this._verbind(van, id);
+        return;
+      }
       this.s.sel = id;
       this.s.lijn = null;
       this.s.inst = false;
@@ -1080,12 +1396,13 @@ class TrinitySterrenhemel extends HTMLElement {
     const sb = this._huidig;
     const doel = sb.lichamen[naar];
     if (doel.soort === "zon") return this._melding("Een lijn kan niet naar de zon: daar begint het moment.", true);
-    if (sb.lichamen[van].soort === "satelliet") return this._melding("De satelliet is het einde: daar komt geen lijn uit.", true);
+    if (sb.lichamen[van].soort === "satelliet") return this._melding("Dit is het einde: daar komt geen lijn uit.", true);
     if (sb.lijnen.some((l) => l.van === van && l.naar === naar)) return this._lijnen();
     const lijn = { van, naar };
     if (sb.lichamen[van].soort === "nevel") lijn.als = "*";
     sb.lijnen.push(lijn);
-    this.s.lijn = sb.lijnen.length - 1;
+    // Op een telefoon alleen openen als er iets in te vullen is (de voorwaarde bij een nevel).
+    this.s.lijn = this._tel && lijn.als == null ? null : sb.lijnen.length - 1;
     this.s.sel = null;
     this._wijzig();
     this._teken();
@@ -1096,7 +1413,12 @@ class TrinitySterrenhemel extends HTMLElement {
     const [soort, sleutel] = wat.split(":");
     const sb = this._huidig;
     const scroller = this.shadowRoot.querySelector(".scroller");
-    const p = punt || { x: scroller.scrollLeft + Math.min(scroller.clientWidth / 2, 420), y: scroller.scrollTop + scroller.clientHeight / 2 };
+    const vak = scroller.getBoundingClientRect();
+    const p = punt || this._punt({ clientX: vak.left + Math.min(vak.width / 2, 420), clientY: vak.top + vak.height * (this._tel ? 0.25 : 0.5) });
+    p.x = Math.max(40, p.x);
+    p.y = Math.max(40, p.y);
+    // Niet boven op een ander leggen.
+    while (Object.values(sb.lichamen).some((o) => Math.hypot(o.x - p.x, o.y - p.y) < 50)) p.y += 60;
     const d = this.data.sjablonen;
     let l;
     if (soort === "eigen") {
@@ -1164,6 +1486,15 @@ class TrinitySterrenhemel extends HTMLElement {
       html += this._editor();
     }
     zij.innerHTML = html;
+    // Een nieuwe keuze opent het venster; dezelfde keuze opnieuw tekenen laat het zoals het stond.
+    const wat = this.s.inst ? "inst" : this.s.mf ? "mf" : this.s.sel ? `s${this.s.sel}` : this.s.lijn != null ? `l${this.s.lijn}` : this.s.proef ? "proef" : "";
+    if (wat !== this._zijWat) {
+      this._zijWat = wat;
+      zij.scrollTop = 0;
+      this._zijOpen = wat ? true : !this._onthoud("zij_dicht");
+      this._vel(wat ? "half" : "dicht");
+    }
+    this._klapKnoppen();
   }
 
   _schakel(sleutel, label, uitleg) {
@@ -1240,7 +1571,7 @@ class TrinitySterrenhemel extends HTMLElement {
     const l = id && sb.lichamen[id];
     if (!l) {
       return `<div class="kaart"><h2>${esc(this._mn(this.s.moment))}</h2>
-        <div class="klein">Klik op een hemellichaam om het aan te passen. Sleep om te verplaatsen. Trek vanaf het bolletje naast een hemellichaam een lijn naar een ander.</div>
+        <div class="klein">Klik op een hemellichaam om het aan te passen. Sleep om te verplaatsen. Trek vanaf het bolletje naast een hemellichaam een lijn naar een ander, of kies <b>Verbind met…</b>.</div>
         <div class="klein">De route begint bij de zon. Bij een nevel kiest hij de eerste lijn die past. Sterren die meedoen, maken samen de opdracht voor Trinity. Het einde (zwart gat of supernova) bepaalt waar Trinity spreekt.</div>
         <div class="klein">${this._isEigen() ? "Dit is een eigen moment." : this.data.aangepast[this.s.moment] ? "Dit sterrenbeeld is met de hand aangepast." : "Dit is het basisvoorbeeld; het volgt de personen in de instellingen tot je het aanpast."}</div>
         ${this._isEigen() ? '<div class="rij"><button class="knop blauw" data-actie="moment-wijzig">Moment aanpassen</button></div>' : ""}</div>`;
@@ -1319,7 +1650,7 @@ class TrinitySterrenhemel extends HTMLElement {
     }
     const kop = l.soort === "satelliet" ? EINDENAAM[l.vorm || "zwart_gat"] : l.naam || "";
     return `<div class="kaart"><div class="klein">${SOORTNAAM[l.soort] || l.soort}</div><h2>${esc(kop)}</h2>${velden}
-      ${l.soort !== "zon" ? '<div class="rij"><button class="knop rood" data-actie="verwijder">Weghalen</button></div>' : ""}</div>`;
+      <div class="rij">${l.soort !== "satelliet" ? '<button class="knop" data-actie="verbind-met">Verbind met…</button>' : ""}${l.soort !== "zon" ? '<button class="knop rood" data-actie="verwijder">Weghalen</button>' : ""}</div></div>`;
   }
 
   _uiterlijk(l, vormen, vorm, kleur) {
@@ -1529,10 +1860,15 @@ class TrinitySterrenhemel extends HTMLElement {
 
   async _klik(e) {
     if (!e.target.closest?.(".zoeker")) this.shadowRoot.querySelectorAll(".treffers.open").forEach((x) => x.classList.remove("open"));
+    if (e.target.closest?.(".scroller") && performance.now() < (this._negeerKlik || 0)) return;
+    const kop = this.shadowRoot.querySelector(".kop");
+    const meerOpen = kop.classList.contains("open");
+    if (meerOpen && !e.target.closest?.(".meer")) kop.classList.remove("open");
     const t = e.target.closest("button, [data-moment], [data-nieuw], .raak");
+    if (!t && this.s.kies && e.target.closest?.(".scroller") && !e.target.closest(".lichaam")) return this._kiesDoel(null);
     if (!t) {
       // Klik op de lege hemel: niets meer gekozen.
-      if (e.target.closest?.(".podium") && !e.target.closest(".lichaam") && (this.s.sel || this.s.lijn != null)) {
+      if (e.target.closest?.(".scroller") && !e.target.closest(".lichaam") && (this.s.sel || this.s.lijn != null)) {
         this.s.sel = null;
         this.s.lijn = null;
         this._teken();
@@ -1555,7 +1891,19 @@ class TrinitySterrenhemel extends HTMLElement {
       return this._eigenBewaren(lijst, "Uit de lijst Eigen gehaald");
     }
     if (t.dataset.treffer) return this._kiesEntiteit(t.dataset.ctx, t.dataset.treffer);
-    if (t.dataset.nieuw) return this._nieuw(t.dataset.nieuw);
+    if (t.dataset.nieuw) {
+      this._lijst(false);
+      return this._nieuw(t.dataset.nieuw);
+    }
+    if (t.dataset.klap === "la") {
+      this._onthoud("la_dicht", !this._onthoud("la_dicht"));
+      return this._klapKnoppen();
+    }
+    if (t.dataset.klap === "zij") {
+      this._zijOpen = !this._zijOpen;
+      this._onthoud("zij_dicht", !this._zijOpen);
+      return this._klapKnoppen();
+    }
     const gekozen = this.s.sel && this._huidig.lichamen[this.s.sel];
     if (t.dataset.kleur && gekozen) {
       gekozen.kleur = t.dataset.kleur;
@@ -1582,6 +1930,10 @@ class TrinitySterrenhemel extends HTMLElement {
     if (t.dataset.actie === "log-vernieuw") return this._logboekLaad();
     if (t.dataset.actie === "log-kopieer") return this._kopieer();
     if (t.dataset.moment) {
+      this._kiesDoel(null);
+      this._lijst(false);
+      this._eigenZoom = null;
+      this._beginbeeld = this._tel;
       this.s.logboek = false;
       clearInterval(this._logTimer);
       this.s.moment = t.dataset.moment;
@@ -1615,7 +1967,33 @@ class TrinitySterrenhemel extends HTMLElement {
       case "menu":
         this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }));
         break;
+      case "meer":
+        kop.classList.toggle("open", !meerOpen);
+        t.setAttribute("aria-expanded", String(!meerOpen));
+        break;
+      case "lijst": {
+        const open = !this.shadowRoot.querySelector(".lavel").classList.contains("open");
+        if (open && this._velStand !== "dicht") this._velWeg();
+        this._lijst(open);
+        break;
+      }
+      case "passend":
+        this._passend();
+        break;
+      case "verbind-met": {
+        const van = this.s.sel;
+        this.s.sel = null;
+        this._teken();
+        this._zij();
+        if (this.s.proef) this._vel("laag");
+        this._kiesDoel(van);
+        break;
+      }
+      case "kies-stop":
+        this._kiesDoel(null);
+        break;
       case "inst":
+        kop.classList.remove("open");
         this.s.inst = !this.s.inst;
         this.s.bevestigHerstel = false;
         this._kop();
