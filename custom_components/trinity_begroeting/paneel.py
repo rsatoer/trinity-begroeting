@@ -51,6 +51,7 @@ WEERGAVE_STANDAARD = {
     "einde": True,
     "bezoekers": True,
     "ontmoetingen": True,
+    "avonturen": True,
     "schieten": True,
     "rm": True,
     "snelheid": "rustig",
