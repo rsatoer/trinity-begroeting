@@ -74,7 +74,8 @@ from .momenten import BASIS, BED, ENTITEIT, OPSTAAN, THUIS, TIJD, VAST, VERANDER
 from .opdracht import Opdracht, Opdrachtmaker, Wie
 from .opslag import Opslag
 from .planeten import Planeten, zone_id_voor
-from . import speakers
+from . import bezoek, speakers
+from .bezoek import BEZOEK
 from .spreken import Doel, speaker_voor, speelt_muziek, spreek
 from .sterrenbeelden import ALLE, DAGEN, PersoonInfo, voldoet
 from .telefoon import aan_lader, laadsensoren
@@ -161,6 +162,9 @@ class Motor:
         self._scherp_timers: dict[str, CALLBACK_TYPE] = {}
         self._moment_afmelden: list[CALLBACK_TYPE] = []
         self._bezig: set[str] = set()
+        # Verwacht bezoek dat binnenkomt: sleutel -> {"deur", "code", "beweging": wanneer, "afmelden": timer}
+        self._binnenkomst: dict[str, dict[str, Any]] = {}
+        self._bezoek_afmelden: CALLBACK_TYPE | None = None
         self._spreek_slot = asyncio.Lock()
         self._vrij_vanaf = 0.0
 
@@ -183,6 +187,7 @@ class Motor:
         self._afmelden.append(async_track_time_interval(self.hass, self._opruimen, timedelta(minutes=5)))
         self._herbouw_laadsensoren()
         self.herlaad_momenten()
+        self.herlaad_bezoek()
 
     @callback
     def stop(self) -> None:
@@ -198,6 +203,11 @@ class Motor:
         if self._laad_afmelden:
             self._laad_afmelden()
             self._laad_afmelden = None
+        for sleutel in list(self._binnenkomst):
+            self._bezoek_vergeet(sleutel)
+        if self._bezoek_afmelden:
+            self._bezoek_afmelden()
+            self._bezoek_afmelden = None
 
     # ------------------------------------------------------------------
     # Hulpjes
@@ -237,6 +247,10 @@ class Motor:
             else:
                 wat = f"thuis sinds {w['sinds'].strftime('%H:%M')}: wacht op een deur"
             uit.append({"naam": naam, "wat": wat})
+        for sleutel, b in self.opslag.bezoeken.items():
+            if b["aan"] and bezoek.op_dag(b, nu.date()) and not bezoek.al_geweest(b, nu):
+                stap = self._bezoek_mist(self._binnenkomst[sleutel]) if sleutel in self._binnenkomst else "een deur"
+                uit.append({"naam": b["naam"], "wat": f"bezoek, verwacht {bezoek.wanneer(b)}: wacht op {stap}"})
         return uit
 
     @property
@@ -244,6 +258,8 @@ class Motor:
         return self.opslag.momenten
 
     def titel(self, moment: str) -> str:
+        if b := self.opslag.bezoeken.get(moment):
+            return f"bezoek {b['naam']}"
         return self.eigen[moment]["naam"] if moment in self.eigen else moment
 
     def trigger(self, moment: str) -> str:
@@ -355,6 +371,11 @@ class Motor:
     def _opruimen(self, _nu: datetime) -> None:
         nu = dt_util.now()
         self._nieuwe_dag(nu)
+        for sleutel, b in self.opslag.bezoeken.items():
+            if b["aan"] and bezoek.voorbij(b, nu):
+                b["aan"] = False
+                self._log(GEBEURTENIS, "het verwachte bezoek is voorbij en staat nu uit", b["naam"], sleutel)
+                self.opslag.bewaar_later()
         for naam in [n for n, w in self._wacht.items() if w["tot"] < nu]:
             w = self._wacht.pop(naam)
             wat = "beweging in woonkamer of keuken" if w["stap"] == "pir" else "het alarm uit"
@@ -501,6 +522,8 @@ class Motor:
         code = code.strip()
         persoon = self.persoon_bij_code(code)
         systeem = code.lower() in CODE_SYSTEEM
+        if persoon is None and not systeem and self._bezoek_code(code, nu):
+            return
 
         opstaan, thuis = self.moment_voor(OPSTAAN, nu), self.moment_voor(THUIS, nu)
         wachtenden = sorted((w["op"], n) for n, w in self._wacht.items() if w["tot"] >= nu)
@@ -672,10 +695,13 @@ class Motor:
     @callback
     def _bij_deur(self, event: Event[EventStateChangedData]) -> None:
         nieuw = event.data["new_state"]
-        if nieuw is None or nieuw.state != "on" or not self._te_begroeten:
+        if nieuw is None or nieuw.state != "on":
             return
         nu = dt_util.now()
         oud = event.data["old_state"]
+        self._bezoek_deur(nu, event.data["entity_id"], oud.state if oud else None)
+        if not self._te_begroeten:
+            return
         self._log(
             GEBEURTENIS, "deur open", entity=event.data["entity_id"], van=oud.state if oud else None, naar=nieuw.state
         )
@@ -855,6 +881,211 @@ class Motor:
                 self._log(OVERGESLAGEN, "er is niemand thuis", moment=sleutel)
                 return
         self._start(sleutel, wie, nu, reden)
+
+    # ------------------------------------------------------------------
+    # Verwacht bezoek: een deur, de gastencode en beweging, terwijl er niemand thuis is
+    # ------------------------------------------------------------------
+
+    @callback
+    def herlaad_bezoek(self) -> None:
+        """Opnieuw luisteren, na een wijziging in het paneel."""
+        if self._bezoek_afmelden:
+            self._bezoek_afmelden()
+            self._bezoek_afmelden = None
+        for sleutel in list(self._binnenkomst):
+            b = self.opslag.bezoeken.get(sleutel)
+            if b is None or not b["aan"]:
+                self._bezoek_vergeet(sleutel)
+        if pir := self.bezoek_pir():
+            self._bezoek_afmelden = async_track_state_change_event(self.hass, pir, self._bij_bezoek_pir)
+
+    def bezoek_pir(self) -> list[str]:
+        gekozen = self.opslag.bezoek_instellingen.get("pir")
+        return list(self.opties.get(CONF_PIR) or []) if gekozen is None else list(gekozen)
+
+    def bezoek_nu(self, nu: datetime) -> str | None:
+        """Wie er nu verwacht wordt. Bij meer bezoek tegelijk: wie nog niet geweest is, met de kortste tijd."""
+        kan = [(k, b) for k, b in self.opslag.bezoeken.items() if bezoek.nu_verwacht(b, nu)]
+
+        def volgorde(x: tuple[str, dict[str, Any]]) -> tuple[bool, int]:
+            return bezoek.al_geweest(x[1], nu), _minuten(x[1]["tot"]) - _minuten(x[1]["van"])
+
+        return min(kan, key=volgorde)[0] if kan else None
+
+    def _iemand_thuis(self) -> str | None:
+        for p in self.personen:
+            staat = self.hass.states.get(p.persoon) if p.persoon else None
+            if staat is not None and staat.state == "home":
+                return p.naam
+        return None
+
+    def _bezoek_mist(self, b: dict[str, Any]) -> str:
+        mist = [
+            wat
+            for stap, wat in (("deur", "een deur"), ("code", "de gastencode"), ("beweging", "beweging"))
+            if not b[stap]
+        ]
+        return " en ".join(mist)
+
+    @callback
+    def _bezoek_vergeet(self, sleutel: str) -> None:
+        if (b := self._binnenkomst.pop(sleutel, None)) and b["afmelden"]:
+            b["afmelden"]()
+
+    @callback
+    def _bezoek_stap(self, sleutel: str, stap: str, nu: datetime) -> None:
+        """Eén van de drie stappen is gezet. Alle drie binnen de scherp-tijd: begroeten."""
+        b = self._binnenkomst.setdefault(sleutel, {"deur": None, "code": None, "beweging": None, "afmelden": None})
+        b[stap] = nu
+        if self._bezoek_mist(b):
+            if stap != "beweging":
+                # De deur en de code geven elk opnieuw de tijd voor de volgende stap.
+                if b["afmelden"]:
+                    b["afmelden"]()
+                tot = self._scherp_tot("middag", nu)
+                self._log(
+                    WACHT,
+                    f"op scherp tot {tot:%H:%M}: wacht op {self._bezoek_mist(b)}",
+                    self._bezoeknaam(sleutel),
+                    sleutel,
+                )
+                b["afmelden"] = async_track_point_in_time(self.hass, partial(self._bezoek_te_laat, sleutel), tot)
+            return
+        self._bezoek_vergeet(sleutel)
+        self.opslag.bezoeken[sleutel]["laatst"] = nu.isoformat()
+        self.opslag.bewaar_later()
+        self._bezig.add(sleutel)
+        self.entry.async_create_background_task(self.hass, self._bezoek_begroet(sleutel), sleutel)
+
+    def _bezoeknaam(self, sleutel: str) -> str:
+        return self.opslag.bezoeken[sleutel]["naam"]
+
+    @callback
+    def _bezoek_te_laat(self, sleutel: str, _nu: datetime) -> None:
+        b = self._binnenkomst.get(sleutel)
+        if b is None:
+            return
+        b["afmelden"] = None
+        tekst = f"geen begroeting: niet op tijd {self._bezoek_mist(b)}"
+        if not b["code"] and self._alarm_staat() == "disarmed":
+            tekst += ". Het alarm stond niet aan, dus er was geen code nodig"
+        self._log(OVERGESLAGEN, tekst, self._bezoeknaam(sleutel), sleutel)
+        self._bezoek_vergeet(sleutel)
+
+    @callback
+    def _bezoek_deur(self, nu: datetime, entity: str, van: str | None) -> None:
+        sleutel = self.bezoek_nu(nu)
+        if sleutel is None or bezoek.al_geweest(self.opslag.bezoeken[sleutel], nu):
+            return
+        naam = self._bezoeknaam(sleutel)
+        if not self.actief():
+            self._log(OVERGESLAGEN, f"deur open, maar {self._waarom_niet_actief()}", naam, sleutel)
+        elif thuis := self._iemand_thuis():
+            self._log(OVERGESLAGEN, f"deur open, maar {thuis} is thuis: dit is geen verwacht bezoek", naam, sleutel)
+        else:
+            self._log(GEBEURTENIS, "deur open", naam, sleutel, entity, van, "on")
+            self._bezoek_stap(sleutel, "deur", nu)
+
+    @callback
+    def _bezoek_code(self, code: str, nu: datetime) -> bool:
+        """De gastencode. Waar als dit bij verwacht bezoek hoort; anders volgt de gewone groet voor een gast."""
+        if code.lower() != str(self.opslag.bezoek_instellingen.get("code") or "").strip().lower():
+            return False
+        sleutel = self.bezoek_nu(nu)
+        if sleutel is None:
+            self._log(OVERGESLAGEN, "gastencode, maar er wordt nu niemand verwacht: gewone groet voor een gast", code)
+            return False
+        naam = self._bezoeknaam(sleutel)
+        if thuis := self._iemand_thuis():
+            self._log(OVERGESLAGEN, f"gastencode, maar {thuis} is thuis: gewone groet voor een gast", naam, sleutel)
+            return False
+        if bezoek.al_geweest(self.opslag.bezoeken[sleutel], nu):
+            self._log(OVERGESLAGEN, "gastencode, maar dit bezoek is al begroet", naam, sleutel)
+            return True
+        self._log(GEBEURTENIS, f"alarm uit met de gastencode ({code})", naam, sleutel)
+        self._bezoek_stap(sleutel, "code", nu)
+        return True
+
+    @callback
+    def _bij_bezoek_pir(self, event: Event[EventStateChangedData]) -> None:
+        oud, nieuw = event.data["old_state"], event.data["new_state"]
+        if nieuw is None or nieuw.state != "on" or (oud is not None and oud.state == "on"):
+            return
+        # Alleen na een deur: een huisdier dat rondloopt begint geen bezoek.
+        for sleutel, b in list(self._binnenkomst.items()):
+            if b["deur"] and not b["beweging"]:
+                self._log(
+                    GEBEURTENIS,
+                    "beweging",
+                    self._bezoeknaam(sleutel),
+                    sleutel,
+                    event.data["entity_id"],
+                    oud.state if oud else None,
+                    "on",
+                )
+                self._bezoek_stap(sleutel, "beweging", dt_util.now())
+
+    async def _bezoek_opdracht(self, sleutel: str, b: dict[str, Any]) -> Opdracht:
+        return await self.maker.maak(
+            sleutel,
+            Wie(naam=b["naam"]),
+            dt_util.now(),
+            sterrenbeeld=bezoek.sterrenbeeld(b),
+            titel=f"bezoek {b['naam']}",
+            trigger=BEZOEK,
+        )
+
+    async def _bezoek_begroet(self, sleutel: str) -> None:
+        b = dict(self.opslag.bezoeken[sleutel])
+        wie, reden = Wie(naam=b["naam"]), "deur, gastencode en beweging"
+        try:
+            opdracht = await self._bezoek_opdracht(sleutel, b)
+            uitkomst = await self._bezoek_spreek(opdracht)
+            self._klaar(sleutel, wie, reden, uitkomst, opdracht)
+            if b["melding"]:
+                await self._bezoek_melding(sleutel, b, uitkomst)
+        except Exception as fout:  # noqa: BLE001 - in het logboek, niet crashen
+            _LOGGER.exception("Bezoek %s begroeten ging mis", b["naam"])
+            self._log(FOUT, f"begroeting ({reden}) ging mis: {type(fout).__name__}: {fout}", b["naam"], sleutel)
+        finally:
+            self._bezig.discard(sleutel)
+
+    async def _bezoek_spreek(self, opdracht: Opdracht) -> str:
+        doelen, stil = self._doelen({}, opdracht)
+        if not doelen:
+            return stil
+        async with self._spreek_slot:
+            if (wachten := self._vrij_vanaf - time.monotonic()) > 0:
+                await asyncio.sleep(wachten)
+            uitkomst = await spreek(self.hass, self.opties, doelen, opdracht.tekst, opdracht.reserve, False)
+            if any(not d.speaker for d in doelen):
+                self._vrij_vanaf = time.monotonic() + WACHT_NA_TABLET
+        return f"{uitkomst} · {stil}" if stil else uitkomst
+
+    async def _bezoek_melding(self, sleutel: str, b: dict[str, Any], uitkomst: str) -> None:
+        dienst = self.opslag.bezoek_instellingen.get("telefoon")
+        if not dienst or not self.hass.services.has_service("notify", dienst):
+            self._log(FOUT, "geen melding gestuurd: kies eerst een telefoon bij Bezoek", b["naam"], sleutel)
+            return
+        gelukt = not uitkomst.startswith(("fout", "niet gesproken", "overgeslagen"))
+        await self.hass.services.async_call(
+            "notify",
+            dienst,
+            {
+                "title": f"{b['naam']} is binnen",
+                "message": f"{dt_util.now():%H:%M} · "
+                + ("Trinity heeft de boodschap doorgegeven." if gelukt else f"De begroeting lukte niet: {uitkomst}"),
+            },
+            blocking=False,
+        )
+
+    async def bezoek_proef(self, sleutel: str, b: dict[str, Any], spreken: bool) -> dict[str, Any]:
+        opdracht = await self._bezoek_opdracht(sleutel, b)
+        return {
+            "opdracht": opdracht.tekst,
+            "reserve": opdracht.reserve,
+            "uitkomst": await self._bezoek_spreek(opdracht) if spreken else "niet uitgesproken (proef)",
+        }
 
     # ------------------------------------------------------------------
     # Begroeten

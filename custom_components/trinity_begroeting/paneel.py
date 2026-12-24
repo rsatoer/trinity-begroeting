@@ -14,8 +14,10 @@ from homeassistant.core import HomeAssistant, callback
 
 from homeassistant.helpers import device_registry as dr
 
-from .const import CONF_TABLET, DOMAIN
-from . import speakers
+from homeassistant.util import dt as dt_util
+
+from .const import CONF_ALARM, CONF_DEUREN, CONF_TABLET, DOMAIN
+from . import bezoek, speakers
 from .momenten import schoon
 from .sterrenbeelden import (
     STER_UITERLIJK,
@@ -107,6 +109,9 @@ async def async_registreer_statisch(hass: HomeAssistant) -> None:
         ws_tablet,
         ws_moment,
         ws_alle_speakers,
+        ws_bezoek,
+        ws_bezoek_instellingen,
+        ws_bezoek_proef,
     ):
         websocket_api.async_register_command(hass, opdracht)
     if hass.http is None:
@@ -175,6 +180,32 @@ def _weergave(gegevens) -> dict[str, Any]:
     return {**WEERGAVE_STANDAARD, **gegevens.opslag.data.get("weergave", {})}
 
 
+def _bezoek(hass: HomeAssistant, gegevens) -> dict[str, Any]:
+    """Alles voor de tab Bezoek."""
+    nu, opslag, motor = dt_util.now(), gegevens.opslag, gegevens.motor
+    return {
+        "bezoeken": {
+            k: {
+                **b,
+                "wanneer": bezoek.wanneer(b),
+                "voorbij": bezoek.voorbij(b, nu),
+                "nu": bezoek.nu_verwacht(b, nu),
+                "geweest": bezoek.al_geweest(b, nu),
+            }
+            for k, b in opslag.bezoeken.items()
+        },
+        "code": opslag.bezoek_instellingen.get("code") or "",
+        "telefoon": opslag.bezoek_instellingen.get("telefoon") or "",
+        "pir": motor.bezoek_pir(),
+        "codes": bezoek.alarmcodes(hass),
+        "sensoren": bezoek.bewegingssensoren(hass),
+        "telefoons": bezoek.telefoons(hass),
+        "deuren": bool(motor.opties.get(CONF_DEUREN)),
+        "alarm": bool(motor.opties.get(CONF_ALARM)),
+        "waarschuwingen": bezoek.waarschuwingen(opslag.bezoeken, nu),
+    }
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/lees"})
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -194,6 +225,7 @@ async def ws_lees(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
             "weergave": _weergave(gegevens),
             "speakers": speakers.lijst(hass),
             "alle_speakers": speakers.alle(hass, gegevens.opslag),
+            "bezoek": _bezoek(hass, gegevens),
             "tablets": _tablets(hass),
             "tablet": motor.opties.get(CONF_TABLET),
             "eigen": gegevens.opslag.data.get("eigen", []),
@@ -426,3 +458,91 @@ async def ws_alle_speakers(
     bekend = {"tablet", *(s["entity_id"] for s in speakers.lijst(hass))}
     await gegevens.opslag.zet_alle_speakers([s for s in msg["speakers"] if s in bekend])
     connection.send_result(msg["id"], {"alle_speakers": speakers.alle(hass, gegevens.opslag)})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/bezoek",
+        vol.Optional("sleutel"): vol.Any(None, str),
+        vol.Optional("bezoek"): dict,
+        vol.Optional("weg", default=False): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_bezoek(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Verwacht bezoek lezen, maken, wijzigen of weggooien."""
+    gegevens = _gegevens(hass)
+    if gegevens is None:
+        connection.send_error(msg["id"], "niet_geladen", "Trinity Begroeting is niet geladen.")
+        return
+    opslag, sleutel = gegevens.opslag, msg.get("sleutel")
+    if sleutel and sleutel not in opslag.bezoeken:
+        connection.send_error(msg["id"], "onbekend", "Dat bezoek bestaat niet (meer).")
+        return
+    if msg["weg"] and sleutel:
+        opslag.bezoeken.pop(sleutel)
+    elif "bezoek" in msg:
+        nieuw, fouten = bezoek.schoon(msg["bezoek"], {s["entity_id"] for s in speakers.lijst(hass)})
+        if nieuw["aan"] and not fouten and bezoek.voorbij(nieuw, dt_util.now()):
+            fouten.append("Dit bezoek is al voorbij. Kies een nieuwe dag, of zet het uit.")
+        if fouten:
+            connection.send_result(msg["id"], {"bewaard": False, "fouten": fouten})
+            return
+        sleutel = sleutel or f"{bezoek.BEZOEK}_{uuid4().hex[:8]}"
+        oud = opslag.bezoeken.get(sleutel) or {}
+        # Een nieuwe dag of tijd is een nieuw bezoek: dan mag de begroeting opnieuw.
+        zelfde = all(oud.get(k) == nieuw.get(k) for k in ("naam", "soort", "datum", "van", "tot"))
+        opslag.bezoeken[sleutel] = {**nieuw, **({"laatst": oud["laatst"]} if zelfde and oud.get("laatst") else {})}
+    await opslag.bewaar()
+    gegevens.motor.herlaad_bezoek()
+    connection.send_result(msg["id"], {"bewaard": True, "sleutel": sleutel, "bezoek": _bezoek(hass, gegevens)})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/bezoek_instellingen",
+        vol.Optional("code"): str,
+        vol.Optional("telefoon"): str,
+        vol.Optional("pir"): vol.Any(None, [str]),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_bezoek_instellingen(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    gegevens = _gegevens(hass)
+    if gegevens is None:
+        connection.send_error(msg["id"], "niet_geladen", "Trinity Begroeting is niet geladen.")
+        return
+    motor = gegevens.motor
+    if persoon := motor.persoon_bij_code(msg.get("code", "")):
+        fout = f"Dat is de code van {persoon.naam}. Kies een aparte code voor gasten."
+        connection.send_result(msg["id"], {"bewaard": False, "fouten": [fout]})
+        return
+    gegevens.opslag.bezoek_instellingen.update({k: msg[k] for k in ("code", "telefoon", "pir") if k in msg})
+    await gegevens.opslag.bewaar()
+    motor.herlaad_bezoek()
+    connection.send_result(msg["id"], {"bewaard": True, "bezoek": _bezoek(hass, gegevens)})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/bezoek_proef",
+        vol.Required("bezoek"): dict,
+        vol.Optional("spreken", default=False): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_bezoek_proef(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    gegevens = _gegevens(hass)
+    if gegevens is None:
+        connection.send_error(msg["id"], "niet_geladen", "Trinity Begroeting is niet geladen.")
+        return
+    b, fouten = bezoek.schoon(msg["bezoek"], {s["entity_id"] for s in speakers.lijst(hass)})
+    if fouten:
+        connection.send_result(msg["id"], {"fouten": fouten})
+        return
+    connection.send_result(msg["id"], await gegevens.motor.bezoek_proef("bezoek_proef", b, msg["spreken"]))

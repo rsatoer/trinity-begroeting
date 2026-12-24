@@ -2287,6 +2287,20 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .regel .wie{display:inline-block;margin-right:8px;padding:1px 8px;border-radius:999px;background:#13234A;color:#A9D4FF;font-size:12px}
 .regel .ent{grid-column:3;font:11.5px ui-monospace,Menlo,Consolas,monospace;color:#7F95C2;word-break:break-all}
 .regel.overgeslagen .tekst{color:#C3CCE0}.regel.fout .tekst{color:#FFB3B3}.regel.begroet .tekst{color:#C9F5E4}
+.bezoek{display:flex;gap:14px;align-items:flex-start;overflow:auto;max-height:calc(100vh - 100px);padding-bottom:20px}
+.bezoek .kolom{flex:1 1 340px;max-width:460px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.bezoek .breed{flex:1.4 1 420px;max-width:640px}
+.bezoek input[type=date],.bezoek input[type=time]{background:#0F1A38;border:1px solid #22345F;border-radius:10px;padding:8px 10px;min-height:36px;color-scheme:dark}
+.gast{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border-radius:12px;background:#0F1A38;border:1px solid #1B2A52;text-align:left}
+.gast:hover{background:#16244A}.gast.aan{border-color:#8FD3FF}
+.gast .letter{flex:0 0 36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:600;color:#2A1A00;background:radial-gradient(circle at 35% 30%,#FFF6D8,#FFC75C 55%,#E07B22)}
+.gast .wat{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--zacht)}.gast .wat b{font-size:14.5px;color:var(--tekst);font-weight:500}
+.gast .stand{flex:0 0 auto;font-size:11.5px;padding:3px 9px;border-radius:999px;background:#13234A;color:#A9D4FF}
+.gast.nu .stand{background:#3A2A08;color:#FFD27A}.gast.goed .stand{background:#0F3328;color:#8BE8C6}
+.gast.uit{opacity:.6}.gast.uit .letter{filter:grayscale(1)}
+.stappen{margin:0;padding-left:20px;font-size:13px;line-height:1.7;color:#C9D7F2}
+.vinkjes{display:flex;flex-direction:column;gap:7px;max-height:200px;overflow:auto}
+.tel .bezoek{flex-direction:column;align-items:stretch;max-height:none;overflow:visible}.tel .bezoek .kolom{max-width:none;flex:0 0 auto}
 .leeg{padding:24px;color:var(--zacht);font-size:14px}
 @media (min-width:900px){.kop{flex-wrap:nowrap}.tabs{flex:0 1 auto;min-width:0}.titel,.kop label,.kop .knop{flex:0 0 auto}.ruimte{flex:1 1 0}}
 @media (max-width:1250px){.app{padding:12px 14px 14px}.kop{gap:10px 12px}.titel .sub,.kop .lbl{display:none}.titel h1{font-size:19px}.tab{padding:0 11px}.lavel{flex-basis:170px}.la{padding:12px}.knop{padding:0 13px}}
@@ -2933,7 +2947,7 @@ class TrinitySterrenhemel extends HTMLElement {
     r.querySelector(".tabs").innerHTML =
       [...MOMENTEN, ...Object.keys(this.data.momenten).filter((m) => !MOMENTNAAM[m])].map(
         (m) => `<button class="tab ${m === this.s.moment && !this.s.logboek ? "aan" : ""}" data-moment="${m}">${esc(this._mn(m))}${this.gewijzigd.has(m) ? '<span class="punt"></span>' : ""}</button>`
-      ).join("") + `<button class="tab plus" data-actie="moment-nieuw" aria-label="Nieuw moment" title="Nieuw moment">+</button><button class="tab logtab ${this.s.logboek ? "aan" : ""}" data-logboek="1">Logboek</button>`;
+      ).join("") + `<button class="tab plus" data-actie="moment-nieuw" aria-label="Nieuw moment" title="Nieuw moment">+</button><button class="tab ${this.s.bezoek ? "aan" : ""}" data-bezoek="1">Bezoek${Object.values(this.data.bezoek?.bezoeken || {}).some((b) => b.nu && !b.geweest) ? '<span class="punt"></span>' : ""}</button><button class="tab logtab ${this.s.logboek && !this.s.bezoek ? "aan" : ""}" data-logboek="1">Logboek</button>`;
     r.querySelector(".app").classList.toggle("logmodus", !!this.s.logboek);
     const namen = [...this.data.personen.map((p) => p.naam), "Gast"];
     if ((this.s.moment === "nacht" || ["bed", "entiteit", "tijd"].includes(this.data.momenten[this.s.moment]?.trigger)) && this.data.personen.filter((p) => !p.kind).length > 1) {
@@ -2951,7 +2965,7 @@ class TrinitySterrenhemel extends HTMLElement {
       bewaar.textContent = this.gewijzigd.size ? "Opslaan •" : "Opslaan";
     });
     r.querySelectorAll('.kop [data-actie="inst"]').forEach((el) => el.classList.toggle("blauw", this.s.inst));
-    const aan = `${this.s.logboek}${this.s.moment}`;
+    const aan = `${this.s.logboek}${this.s.bezoek}${this.s.moment}`;
     if (this._tabIn !== aan) {
       this._tabIn = aan;
       const balk = r.querySelector(".tabs"), tab = balk.querySelector(".tab.aan");
@@ -3744,6 +3758,7 @@ class TrinitySterrenhemel extends HTMLElement {
 
   _invoer(e, klaar) {
     const t = e.target;
+    if (t.dataset.bz || t.dataset.bzset) return this._bezoekInvoer(t, klaar);
     if (t.dataset.logveld) {
       if (!klaar) return;
       this.s[t.dataset.logveld] = t.value;
@@ -3928,12 +3943,22 @@ class TrinitySterrenhemel extends HTMLElement {
       this._zij();
       return;
     }
+    if (t.dataset.bezoek) {
+      this.s.logboek = this.s.bezoek = true;
+      clearInterval(this._logTimer);
+      this._kop();
+      this._bezoekTeken();
+      this._bezoekVraag("bezoek", {});
+      return;
+    }
+    if (t.dataset.bzactie) return this._bezoekKlik(t);
     if (t.dataset.logboek) {
       this.s.logboek = true;
+      this.s.bezoek = false;
       this._kop();
       this._logboekLaad();
       clearInterval(this._logTimer);
-      this._logTimer = setInterval(() => this.isConnected && this.s.logboek && this._logboekLaad(true), 20000);
+      this._logTimer = setInterval(() => this.isConnected && this.s.logboek && !this.s.bezoek && this._logboekLaad(true), 20000);
       return;
     }
     if (t.dataset.actie === "log-vernieuw") return this._logboekLaad();
@@ -3943,7 +3968,7 @@ class TrinitySterrenhemel extends HTMLElement {
       this._lijst(false);
       this._eigenZoom = null;
       this._beginbeeld = this._tel;
-      this.s.logboek = false;
+      this.s.logboek = this.s.bezoek = false;
       clearInterval(this._logTimer);
       this.s.moment = t.dataset.moment;
       this.s.mf = this.s.mfFouten = null;
@@ -4050,7 +4075,7 @@ class TrinitySterrenhemel extends HTMLElement {
       case "moment-wijzig":
         this.s.mf = this._formulierVoor(t.dataset.actie === "moment-wijzig" ? this.s.moment : null);
         this.s.mfFouten = null;
-        this.s.bevestigWeg = this.s.inst = this.s.logboek = false;
+        this.s.bevestigWeg = this.s.inst = this.s.logboek = this.s.bezoek = false;
         clearInterval(this._logTimer);
         this._kop();
         this._zij();
@@ -4230,6 +4255,163 @@ class TrinitySterrenhemel extends HTMLElement {
     }
   }
 
+  // ------------------------------------------------------------------ verwacht bezoek
+
+  async _bezoekVraag(soort, bericht) {
+    try {
+      const uit = await this._hass.callWS({ type: `trinity_begroeting/${soort}`, ...bericht });
+      if (uit.bezoek) this.data.bezoek = uit.bezoek;
+      if (this.s.bezoek) {
+        this._kop();
+        // Wie net aan het typen is, houdt zijn plek.
+        if (!this.shadowRoot.activeElement?.closest?.(".logboek") || Object.keys(bericht).length) this._bezoekTeken();
+      }
+      return uit;
+    } catch (fout) {
+      this._melding(`Dat lukte niet: ${fout.message || fout}`, true);
+      return {};
+    }
+  }
+
+  _bezoekNieuw() {
+    const dag = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("sv-SE");
+    return { naam: "", boodschappen: [""], soort: "dag", datum: dag(1), van_datum: dag(1), tot_datum: dag(8), dagen: [], hele_dag: false, van: "12:00", tot: "15:00", speaker: "tablet", volume: null, herhaal: "dag", melding: false, aan: true };
+  }
+
+  _datumTekst(d) {
+    return d ? new Date(d + "T12:00").toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "short" }) : "";
+  }
+
+  _bezoekWanneer(b) {
+    const tijd = b.hele_dag ? "hele dag" : `${b.van}–${b.tot}`, dagen = b.dagen.length && b.dagen.length < 7 ? b.dagen.join(" ") : "elke dag";
+    if (b.soort === "dag") return `${this._datumTekst(b.datum)} · ${tijd}`;
+    if (b.soort === "week") return `${dagen} · ${tijd}`;
+    return `${this._datumTekst(b.van_datum)} t/m ${this._datumTekst(b.tot_datum)} · ${dagen} · ${tijd}`;
+  }
+
+  _bezoekTeken() {
+    const B = this.data.bezoek, f = this.s.bz, el = this.shadowRoot.querySelector(".logboek");
+    if (!B) {
+      el.innerHTML = '<div class="leeg">Herstart Home Assistant om Bezoek te gebruiken.</div>';
+      return;
+    }
+    const stand = (b) => (b.voorbij ? ["voorbij", "uit"] : !b.aan ? ["uit", "uit"] : b.geweest ? ["begroet", "goed"] : b.nu ? ["wordt nu verwacht", "nu"] : ["gepland", "plan"]);
+    const lijst = Object.entries(B.bezoeken)
+      .sort(([, a], [, b]) => a.voorbij - b.voorbij || b.aan - a.aan || (a.datum || a.van_datum || "").localeCompare(b.datum || b.van_datum || ""))
+      .map(([k, b]) => {
+        const [tekst, kl] = stand(b);
+        return `<button class="gast ${f?.sleutel === k ? "aan" : ""} ${kl}" data-bzactie="open" data-k="${esc(k)}"><span class="letter">${esc(b.naam[0]?.toUpperCase())}</span><span class="wat"><b>${esc(b.naam)}</b><span>${esc(this._bezoekWanneer(b))}</span>${b.laatst ? `<span>Laatst binnen: ${esc(new Date(b.laatst).toLocaleString("nl-NL", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span>` : ""}</span><span class="stand">${tekst}</span></button>`;
+      })
+      .join("");
+    const codes = [...new Set([...B.codes, ...(B.code ? [B.code] : [])])];
+    const let_ = [
+      !B.alarm && "Er is geen alarm ingesteld. Kies het in Settings › Devices & services › Trinity Begroeting › Configure › General.",
+      !B.deuren && "Er zijn geen deursensoren ingesteld. Kies ze in Settings › Devices & services › Trinity Begroeting › Configure › Sensors.",
+      !B.code && "Kies hieronder eerst de gastencode, anders herkent Trinity het bezoek niet.",
+      ...B.waarschuwingen,
+    ].filter(Boolean);
+    el.innerHTML = `<div class="bezoek">
+      <div class="kolom">
+        <div class="kaart"><div class="rij" style="justify-content:space-between"><h2>Verwacht bezoek</h2><button class="knop goud" data-bzactie="nieuw">+ Bezoek</button></div>
+          ${let_.map((x) => `<div class="let">${esc(x)}</div>`).join("")}
+          ${lijst || '<div class="klein">Nog niemand. Verwacht je iemand als jullie er niet zijn, bijvoorbeeld om de hond uit te laten? Dan begroet Trinity die persoonlijk.</div>'}
+        </div>
+        <div class="kaart"><h2>Zo herkent Trinity bezoek</h2>
+          <ol class="stappen"><li>Het is binnen de tijd die je opgeeft.</li><li>Niemand van jullie is thuis.</li><li>Er gaat een deur open.</li><li>Het alarm gaat uit met de gastencode.</li><li>Er is beweging binnen.</li></ol>
+          <label class="veld">Gastencode (de naam in Alarmo)${codes.length ? `<select data-bzset="code"><option value="">Kies een code</option>${codes.map((c) => `<option ${c === B.code ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>` : `<input type="text" data-bzset="code" placeholder="gast" value="${esc(B.code)}">`}</label>
+          <div class="veld">Beweging in<div class="vinkjes">${B.sensoren.map((x) => `<label class="dag"><input type="checkbox" data-bzset="pir" value="${esc(x.entity_id)}" ${B.pir.includes(x.entity_id) ? "checked" : ""}> ${esc(x.naam)}</label>`).join("") || '<span class="klein">Geen bewegingssensoren gevonden.</span>'}</div></div>
+          <label class="veld">Meldingen naar<select data-bzset="telefoon"><option value="">Geen telefoon gekozen</option>${B.telefoons.map((x) => `<option value="${esc(x)}" ${x === B.telefoon ? "selected" : ""}>${esc(x.replace("mobile_app_", "").replaceAll("_", " "))}</option>`).join("")}</select></label>
+        </div>
+      </div>
+      <div class="kolom breed">${f ? this._bezoekForm(f) : ""}</div></div>`;
+  }
+
+  _bezoekForm(f) {
+    const p = this.s.bzProef, kies = (veld, opties) => `<div class="wissel">${opties.map(([k, n]) => `<button class="${f[veld] === k ? "aan" : ""}" data-bzactie="zet" data-veld2="${veld}" data-w="${k}">${n}</button>`).join("")}</div>`;
+    const dagen = `<div class="veld">${f.soort === "periode" ? "Alleen op (niets gekozen = elke dag)" : "Op deze dagen"}<div class="rij">${DAGEN.map((d) => `<label class="dag"><input type="checkbox" data-bz="dagen" value="${d}" ${f.dagen.includes(d) ? "checked" : ""}>${d}</label>`).join("")}</div></div>`;
+    return `<div class="kaart"><div class="rij" style="justify-content:space-between"><h2>${f.sleutel ? esc(f.naam || "Bezoek") : "Nieuw bezoek"}</h2><label class="dag"><input type="checkbox" data-bz="aan" ${f.aan ? "checked" : ""}> Aan</label></div>
+      ${this.s.bzFouten?.length ? `<div class="fouten">${this.s.bzFouten.map(esc).join("<br>")}</div>` : ""}
+      <label class="veld">Wie komt er?<input type="text" maxlength="40" data-bz="naam" placeholder="Kim" value="${esc(f.naam)}"></label>
+      <div class="veld">Wat moet Trinity overbrengen?
+        ${f.boodschappen.map((b, i) => `<div class="rij" style="flex-wrap:nowrap;align-items:flex-start"><textarea rows="3" data-bz="boodschap" data-i="${i}" placeholder="Kim komt Leila uitlaten. Bedank haar en zeg dat de riem in de gang hangt.">${esc(b)}</textarea>${f.boodschappen.length > 1 ? `<button class="knop rond" data-bzactie="tekst-weg" data-i="${i}" aria-label="Boodschap weghalen">×</button>` : ""}</div>`).join("")}
+        <div class="rij"><button class="knop" data-bzactie="tekst-erbij">+ Nog een boodschap</button></div>
+        <span class="klein">Trinity vertelt het in eigen woorden. Bij meer boodschappen wisselt ze af. Zet er geen codes in, of hoe lang jullie weg zijn.</span></div>
+      <div class="veld">Wanneer?${kies("soort", [["dag", "Eén dag"], ["week", "Vaste dagen"], ["periode", "Periode"]])}</div>
+      ${f.soort === "dag" ? `<label class="veld">Dag<input type="date" data-bz="datum" value="${esc(f.datum || "")}"></label>` : ""}
+      ${f.soort === "periode" ? `<div class="rij"><label class="veld">Eerste dag<input type="date" data-bz="van_datum" value="${esc(f.van_datum || "")}"></label><label class="veld">Laatste dag<input type="date" data-bz="tot_datum" value="${esc(f.tot_datum || "")}"></label></div>` : ""}
+      ${f.soort !== "dag" ? dagen : ""}
+      <label class="dag"><input type="checkbox" data-bz="hele_dag" ${f.hele_dag ? "checked" : ""}> Hele dag</label>
+      ${f.hele_dag ? "" : `<div class="rij"><label class="veld">Tussen<input type="time" data-bz="van" value="${esc(f.van)}"></label><label class="veld">en<input type="time" data-bz="tot" value="${esc(f.tot)}"></label></div>`}
+      <div class="veld">Hoe vaak?${kies("herhaal", [["dag", "Eén keer per dag"], ["elke", "Elk bezoek"]])}<span class="klein">${f.herhaal === "elke" ? "Terugkomen binnen anderhalf uur, bijvoorbeeld van een rondje met de hond, telt niet als nieuw bezoek." : ""}</span></div>
+      <label class="veld">Trinity spreekt op<select data-bz="speaker"><option value="tablet" ${f.speaker === "tablet" ? "selected" : ""}>Wandtablet</option><option value="alle" ${f.speaker === "alle" ? "selected" : ""}>Alle speakers</option>${(this.data.speakers || []).map((x) => `<option value="${esc(x.entity_id)}" ${x.entity_id === f.speaker ? "selected" : ""}>${esc(x.naam)}</option>`).join("")}</select></label>
+      ${f.speaker === "tablet" ? "" : `<div class="veld"><label class="dag"><input type="checkbox" data-bz="volaan" ${f.volume != null ? "checked" : ""}> Volume aanpassen</label>${f.volume != null ? `<div class="schuif-in"><input type="range" min="0" max="100" data-bz="volume" aria-label="Volume" value="${f.volume}"><output>${f.volume}%</output></div><span class="klein">Daarna gaat het volume terug zoals het was.</span>` : ""}</div>`}
+      <label class="dag"><input type="checkbox" data-bz="melding" ${f.melding ? "checked" : ""}> Stuur mij een melding als het bezoek binnen is</label>
+      ${f.melding && !this.data.bezoek.telefoon ? '<div class="let">Kies bij <b>Meldingen naar</b> nog een telefoon.</div>' : ""}
+      <div class="rij"><button class="knop goud" data-bzactie="bewaar">Bewaren</button><button class="knop" data-bzactie="proef">Proef</button><button class="knop" data-bzactie="sluit">Sluiten</button>
+        ${f.sleutel ? (this.s.bzWeg ? '<button class="knop rood" data-bzactie="weg-ja">Ja, weggooien</button><button class="knop" data-bzactie="weg-nee">Toch niet</button>' : '<button class="knop rood" data-bzactie="weg">Weggooien…</button>') : ""}</div>
+      </div>
+      ${p ? `<div class="kaart goud"><b style="color:#FFE2A0">Proef · ${esc(f.naam)}</b><div class="klein" style="color:#C9A867">Opdracht voor Trinity</div><pre>${esc(p.opdracht)}</pre><div class="klein" style="color:#C9A867">Als Trinity niet antwoordt</div><pre>${esc(p.reserve)}</pre><div class="rij"><button class="knop goud" data-bzactie="spreek">Laat horen</button></div>${p.uitkomst.startsWith("niet uitgesproken (proef)") ? "" : `<div class="klein">${esc(p.uitkomst)}</div>`}</div>` : ""}`;
+  }
+
+  _bezoekInvoer(t, klaar) {
+    const f = this.s.bz;
+    if (t.dataset.bzset) {
+      if (!klaar) return;
+      const veld = t.dataset.bzset;
+      const w = veld === "pir" ? [...this.shadowRoot.querySelectorAll('[data-bzset="pir"]:checked')].map((x) => x.value) : t.value.trim();
+      this._bezoekVraag("bezoek_instellingen", { [veld]: w }).then((uit) => {
+        if (uit.fouten) {
+          this._melding(uit.fouten[0], true);
+          this._bezoekTeken();
+        }
+      });
+      return;
+    }
+    if (!f) return;
+    const veld = t.dataset.bz;
+    if (veld === "boodschap") f.boodschappen[+t.dataset.i] = t.value;
+    else if (veld === "dagen") f.dagen = DAGEN.filter((d) => (d === t.value ? t.checked : f.dagen.includes(d)));
+    else if (veld === "volaan") f.volume = t.checked ? 40 : null;
+    else if (veld === "volume") {
+      f.volume = +t.value;
+      t.parentElement.querySelector("output").textContent = `${t.value}%`;
+    } else f[veld] = t.type === "checkbox" ? t.checked : t.value;
+    if (klaar && ["hele_dag", "speaker", "volaan", "melding"].includes(veld)) this._bezoekTeken();
+  }
+
+  async _bezoekKlik(t) {
+    const S = this.s, f = S.bz, wat = t.dataset.bzactie;
+    if (wat === "nieuw") S.bz = this._bezoekNieuw();
+    else if (wat === "open") S.bz = { ...this._bezoekNieuw(), ...kloon(this.data.bezoek.bezoeken[t.dataset.k]), sleutel: t.dataset.k };
+    else if (wat === "zet") f[t.dataset.veld2] = t.dataset.w;
+    else if (wat === "tekst-erbij") f.boodschappen.push("");
+    else if (wat === "tekst-weg") f.boodschappen.splice(+t.dataset.i, 1);
+    else if (wat === "sluit") S.bz = null;
+    else if (wat === "weg" || wat === "weg-nee") S.bzWeg = wat === "weg";
+    else if (wat === "weg-ja") {
+      await this._bezoekVraag("bezoek", { sleutel: f.sleutel, weg: true });
+      S.bz = null;
+      this._melding("Bezoek weggegooid");
+    } else if (wat === "proef" || wat === "spreek") {
+      if (wat === "spreek") this._melding("Trinity bedenkt wat ze zegt…");
+      const uit = await this._bezoekVraag("bezoek_proef", { bezoek: f, spreken: wat === "spreek" });
+      S.bzFouten = uit.fouten || null;
+      S.bzProef = uit.opdracht ? uit : null;
+      return this._bezoekTeken();
+    } else if (wat === "bewaar") {
+      const uit = await this._bezoekVraag("bezoek", { sleutel: f.sleutel || null, bezoek: f });
+      S.bzFouten = uit.fouten || null;
+      if (uit.bewaard) {
+        f.sleutel = uit.sleutel;
+        this._melding("Bezoek bewaard");
+      }
+      return this._bezoekTeken();
+    }
+    if (["nieuw", "open", "sluit", "weg-ja"].includes(wat)) S.bzFouten = S.bzProef = S.bzWeg = null;
+    this._bezoekTeken();
+    if (this._tel && ["nieuw", "open"].includes(wat)) this.shadowRoot.querySelector(".kolom.breed")?.scrollIntoView({ behavior: "smooth" });
+  }
+
   // ------------------------------------------------------------------ logboek
 
   async _logboekLaad(stil = false) {
@@ -4241,7 +4423,7 @@ class TrinitySterrenhemel extends HTMLElement {
         dag: this.s.logDag || null,
         persoon: this.s.logPersoon || null,
       });
-      this._logboekTeken(vandaag);
+      if (!this.s.bezoek) this._logboekTeken(vandaag);
     } catch (fout) {
       if (!stil) this._melding(`Logboek laden lukte niet: ${fout.message || fout}`, true);
     }
@@ -4252,7 +4434,7 @@ class TrinitySterrenhemel extends HTMLElement {
     const log = this.log;
     const dagen = [...new Set([vandaag, ...log.dagen])].sort().reverse();
     const dagNaam = (d) => (d === vandaag ? "Vandaag" : new Date(d + "T12:00").toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" }));
-    const personen = this.data.personen.map((p) => p.naam);
+    const personen = [...new Set([...this.data.personen.map((p) => p.naam), ...Object.values(this.data.bezoek?.bezoeken || {}).map((b) => b.naam)])];
     const wacht = log.kop.wacht_nu || [];
     const regels = log.regels
       .map((r) => {
