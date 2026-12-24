@@ -110,8 +110,15 @@ onder **⋯**. Op een groter scherm klap je de lijst en de details in met de kno
 
 Op een computer zoom je met het muiswiel en schuif je door de lege hemel te slepen; **Passend** gaat terug. Af en toe
 vliegt er iets langs: een astronaut, vriendelijke en boze aliens, de Komeetjagers, de Nachtvlinder of de Ruimtewacht. Heel soms beleven ze
-iets met elkaar. In het tandwiel zet je **Bezoekers**, **Ontmoetingen** en **Schieten** aan of uit, en met
-**Laat er een zien** hoef je niet te wachten.
+iets met elkaar. Ze zitten vast aan de hemel en bewegen dus mee als je zoomt of schuift.
+
+Ook beleven ze iets met je eigen planeten, sterren en lijnen: een landing met vlaggetje, een aanval op een planeet,
+koorddansen over een lijn, vissen in een nevel, ruziënde buren op twee planeten, een pakketje over je route, en heel
+soms de aanbidding van Trinity. Dat is alleen animatie: je sterrenbeeld verandert er nooit van, en zodra je iets
+aanklikt of versleept, stopt het. Alleen wat past bij wat er in beeld staat, komt langs.
+
+In het tandwiel zet je **Bezoekers**, **Ontmoetingen**, **Interactie met je sterrenbeeld** en **Schieten** aan of
+uit. Bij **Laat er een zien** kies je zelf wat je wilt afspelen.
 
 ### Eigen momenten
 
