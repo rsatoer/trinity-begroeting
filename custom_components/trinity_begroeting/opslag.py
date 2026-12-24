@@ -11,7 +11,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .momenten import BASIS, BED, OPSTAAN, THUIS
-from .sterrenbeelden import MOMENTEN, PersoonInfo, alle_standaard, standaard, standaard_eigen
+from .sterrenbeelden import MOMENTEN, PersoonInfo, alle_standaard, eindes_bijwerken, standaard, standaard_eigen
 
 VERSIE = 1
 BEWAREN_DAGEN = 2
@@ -34,6 +34,11 @@ class Opslag:
         self.data.setdefault("weergave", {})
         self.data.setdefault("eigen", [])
         self.data.setdefault("momenten", {})
+        # Eenmalig: oude supernova's waren een uiterlijk, geen 'alle speakers'.
+        if not self.data.get("eindes_bijgewerkt"):
+            for sb in self.data["sterrenbeelden"].values():
+                eindes_bijwerken(sb, altijd=True)
+            self.data["eindes_bijgewerkt"] = True
         # Basisvoorbeelden die nog niet met de hand zijn aangepast, volgen de personen in de instellingen.
         for moment, sb in alle_standaard(personen).items():
             if not self.data["aangepast"].get(moment) or moment not in self.data["sterrenbeelden"]:
@@ -55,6 +60,7 @@ class Opslag:
 
     async def zet_sterrenbeelden(self, nieuw: dict[str, dict[str, Any]]) -> None:
         for moment, sb in nieuw.items():
+            eindes_bijwerken(sb)  # een oude export
             self.data["sterrenbeelden"][moment] = sb
             self.data["aangepast"][moment] = True
         await self.bewaar()
@@ -133,6 +139,10 @@ class Opslag:
         return self.data["herkomst"].get(naam.lower())
 
     # De laatst gekozen optie per ster (om niet twee keer hetzelfde idee te geven)
+
+    async def zet_alle_speakers(self, speakers: list[str]) -> None:
+        self.data["alle_speakers"] = speakers
+        await self.bewaar()
 
     async def zet_eigen(self, eigen: list[dict[str, Any]]) -> None:
         """De eigen sterren en planeten in de lijst links in het paneel."""

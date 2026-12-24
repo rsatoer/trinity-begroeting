@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 
 from .const import CONF_TABLET, DOMAIN
+from . import speakers
 from .momenten import schoon
 from .sterrenbeelden import (
     STER_UITERLIJK,
@@ -94,7 +95,18 @@ def _versie() -> str:
 
 async def async_registreer_statisch(hass: HomeAssistant) -> None:
     """Het JavaScript van het paneel serveren en de websocket-opdrachten registreren (één keer)."""
-    for opdracht in (ws_lees, ws_bewaar, ws_proef, ws_herstel, ws_weergave, ws_logboek, ws_eigen, ws_tablet, ws_moment):
+    for opdracht in (
+        ws_lees,
+        ws_bewaar,
+        ws_proef,
+        ws_herstel,
+        ws_weergave,
+        ws_logboek,
+        ws_eigen,
+        ws_tablet,
+        ws_moment,
+        ws_alle_speakers,
+    ):
         websocket_api.async_register_command(hass, opdracht)
     if hass.http is None:
         return
@@ -143,14 +155,6 @@ def _momenten(motor) -> dict[str, dict[str, Any]]:
     return {m: motor.moment_opties(m) for m in (*MOMENTEN, *motor.eigen)}
 
 
-def _speakers(hass: HomeAssistant) -> list[dict[str, str]]:
-    uit = [
-        {"entity_id": s.entity_id, "naam": str(s.attributes.get("friendly_name") or s.entity_id)}
-        for s in hass.states.async_all("media_player")
-    ]
-    return sorted(uit, key=lambda s: s["naam"].lower())
-
-
 def _tablets(hass: HomeAssistant) -> list[dict[str, str]]:
     """De Trinity-tablets (apparaten van de integratie Trinity)."""
     ids = {e.entry_id for e in hass.config_entries.async_entries("trinity")}
@@ -187,7 +191,8 @@ async def ws_lees(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
             "momenten": _momenten(motor),
             "personen": [{"naam": p.naam, "kind": p.kind} for p in motor.personen],
             "weergave": _weergave(gegevens),
-            "speakers": _speakers(hass),
+            "speakers": speakers.lijst(hass),
+            "alle_speakers": speakers.alle(hass, gegevens.opslag),
             "tablets": _tablets(hass),
             "tablet": motor.opties.get(CONF_TABLET),
             "eigen": gegevens.opslag.data.get("eigen", []),
@@ -404,3 +409,19 @@ async def ws_moment(hass: HomeAssistant, connection: websocket_api.ActiveConnect
             "sterrenbeeld": opslag.sterrenbeeld(sleutel),
         },
     )
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/alle_speakers", vol.Required("speakers"): [str]})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_alle_speakers(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Welke speakers bij een supernova horen."""
+    gegevens = _gegevens(hass)
+    if gegevens is None:
+        connection.send_error(msg["id"], "niet_geladen", "Trinity Begroeting is niet geladen.")
+        return
+    bekend = {"tablet", *(s["entity_id"] for s in speakers.lijst(hass))}
+    await gegevens.opslag.zet_alle_speakers([s for s in msg["speakers"] if s in bekend])
+    connection.send_result(msg["id"], {"alle_speakers": speakers.alle(hass, gegevens.opslag)})

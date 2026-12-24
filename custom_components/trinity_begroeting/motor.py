@@ -48,6 +48,7 @@ from .const import (
     CONF_KIND,
     CONF_LAADSENSOR,
     CONF_LUISTEREN,
+    CONF_MUZIEK_ANNULEREN,
     CONF_NAAM,
     CONF_ONDERWERPEN,
     CONF_PAUZE,
@@ -73,9 +74,11 @@ from .momenten import BASIS, BED, ENTITEIT, OPSTAAN, THUIS, TIJD, VAST, VERANDER
 from .opdracht import Opdracht, Opdrachtmaker, Wie
 from .opslag import Opslag
 from .planeten import Planeten, zone_id_voor
-from .spreken import speaker_voor, speelt_muziek, spreek
-from .sterrenbeelden import DAGEN, PersoonInfo, voldoet
+from . import speakers
+from .spreken import Doel, speaker_voor, speelt_muziek, spreek
+from .sterrenbeelden import ALLE, DAGEN, PersoonInfo, voldoet
 from .telefoon import aan_lader, laadsensoren
+from .volume import Volume
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -902,6 +905,21 @@ class Motor:
         finally:
             self._bezig.discard(moment)
 
+    def _doelen(self, mo: dict[str, Any], opdracht: Opdracht) -> tuple[list[Doel], str]:
+        """Waar Trinity gaat spreken, elke plek één keer, en wat er (deels) wordt overgeslagen."""
+        doelen: list[Doel] = []
+        # Zwarte gaten eerst: komt een speaker ook bij 'alle' voor, dan telt zijn eigen einde, met geheugen.
+        for keuze, volume in sorted(opdracht.eindes, key=lambda e: e[0] == ALLE):
+            for plek in speakers.alle(self.hass, self.opslag) if keuze == ALLE else [keuze]:
+                speaker = speaker_voor(mo, plek)
+                if all(d.speaker != speaker for d in doelen):
+                    doelen.append(Doel(speaker, volume))
+        if not doelen:
+            return [], "niet gesproken: er zijn geen speakers aangevinkt bij Alle speakers"
+        muziek = {d.naam: s for d in doelen if (s := speelt_muziek(self.hass, mo, d.speaker))}
+        stil = f"overgeslagen: er speelt muziek op {', '.join(muziek.values())}" if muziek else ""
+        return [d for d in doelen if d.naam not in muziek], stil
+
     async def _begroet_echt(self, moment: str, wie: Wie, reden: str, vertraging: float) -> None:
         if vertraging:
             await asyncio.sleep(vertraging)
@@ -917,9 +935,9 @@ class Motor:
             titel=self.titel(moment),
             trigger=self.trigger(moment),
         )
-        speaker = speaker_voor(mo, opdracht.speaker)
-        if speler := speelt_muziek(self.hass, mo, speaker):
-            self._klaar(moment, wie, reden, f"overgeslagen: er speelt muziek op {speler}", opdracht)
+        doelen, stil = self._doelen(mo, opdracht)
+        if not doelen:
+            self._klaar(moment, wie, reden, stil, opdracht)
             return
         luisteren = (
             mo.get(CONF_LUISTEREN) == LUISTEREN_BIJ_VRAAG
@@ -934,13 +952,13 @@ class Motor:
                 )
                 await asyncio.sleep(wachten)
             try:
-                uitkomst = await spreek(
-                    self.hass, self.opties, speaker, opdracht.tekst, opdracht.reserve, luisteren, opdracht.volume
-                )
+                uitkomst = await spreek(self.hass, self.opties, doelen, opdracht.tekst, opdracht.reserve, luisteren)
             except Exception as fout:  # noqa: BLE001 - laten zien in de sensor, niet crashen
                 _LOGGER.warning("Begroeting voor %s lukte niet: %s", wie.naam, fout)
                 uitkomst = f"fout: {fout}"
-            if not speaker:
+            if stil:
+                uitkomst += f" · {stil}"
+            if any(not d.speaker for d in doelen):
                 self._vrij_vanaf = time.monotonic() + WACHT_NA_TABLET
         self._klaar(moment, wie, reden, uitkomst, opdracht)
 
@@ -959,7 +977,7 @@ class Motor:
         _LOGGER.info("Begroeting %s voor %s (%s): %s", moment, wie.naam, reden, uitkomst)
         if uitkomst.startswith("overgeslagen"):
             soort = OVERGESLAGEN
-        elif uitkomst.startswith(("fout", "niet gesproken")):
+        elif uitkomst.startswith(("fout", "niet gesproken")) or " + fout" in uitkomst:
             soort = FOUT
         else:
             soort = BEGROET
@@ -1007,19 +1025,21 @@ class Motor:
             and opdracht.luisteren_bij_vraag
             and not opdracht.geen_luisteren
         )
-        doel = speaker_voor(mo, speaker if speaker else opdracht.speaker)
-        if doel:
-            luisteren = False  # alleen de wandtablet kan luisteren
+        if speaker:
+            # Zelf gekozen om op te testen: het volume van de zon, en daarna terug naar hoe het was.
+            opdracht.eindes = [(speaker, Volume(zet=opdracht.eindes[0][1].zet))]
+        alle, _ = self._doelen({**mo, CONF_MUZIEK_ANNULEREN: False}, opdracht)
+        luisteren = luisteren and any(not d.speaker for d in alle)  # alleen de wandtablet kan luisteren
         uitkomst = "niet uitgesproken (proef)"
         if spreken:
-            if speler := speelt_muziek(self.hass, mo, doel):
-                uitkomst = f"overgeslagen: er speelt muziek op {speler}"
+            doelen, stil = self._doelen(mo, opdracht)
+            if not doelen:
+                uitkomst = stil
             else:
                 # Niet door een andere begroeting heen: die zou het verkeerde volume onthouden.
                 async with self._spreek_slot:
-                    uitkomst = await spreek(
-                        self.hass, self.opties, doel, opdracht.tekst, opdracht.reserve, luisteren, opdracht.volume
-                    )
+                    uitkomst = await spreek(self.hass, self.opties, doelen, opdracht.tekst, opdracht.reserve, luisteren)
+                uitkomst += f" · {stil}" if stil else ""
         return {
             "moment": moment,
             "persoon": wie.naam,
@@ -1027,6 +1047,7 @@ class Motor:
             "opdracht": opdracht.tekst,
             "reserve": opdracht.reserve,
             "luisteren": luisteren,
-            "speaker": doel or "wandtablet",
+            "speaker": " + ".join(d.naam for d in alle) or "geen speaker",
+            "lijnen": opdracht.lijnen,
             "uitkomst": uitkomst,
         }

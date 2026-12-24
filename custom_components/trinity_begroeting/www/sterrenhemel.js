@@ -1311,7 +1311,6 @@ svg{overflow:visible}
 .entrij .knop.rond{flex:0 0 38px}
 .la li .weg{margin-left:auto;width:22px;height:22px;border-radius:50%;border:0;background:transparent;color:#7F95C2;font-size:15px;line-height:1}
 .la li .weg:hover{background:#26355E;color:#fff}
-.la li.nieuw{background:transparent;border:1px dashed #2B3F73;color:#A9C9F5}
 .nevel{width:170px;height:112px}
 .nevel .gas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;will-change:transform,opacity}
 .nevel .kerngloed{position:absolute;left:50%;top:50%;width:64px;height:40px;margin:-20px 0 0 -32px;border-radius:50%;pointer-events:none;opacity:.35}
@@ -1516,28 +1515,22 @@ class TrinitySterrenhemel extends HTMLElement {
   }
 
   _la() {
-    const d = this.data.sjablonen;
     const ik = (kl) => `<span class="ik" style="background:radial-gradient(circle at 35% 35%,${kl[0]},${kl[1]} 60%,${kl[2]})"></span>`;
-    const planeten = Object.entries(d.planeten)
-      .filter(([b]) => b !== "eigen")
-      .map(([b, n]) => `<li draggable="true" data-nieuw="planeet:${b}">${ik(PLANEETKLEUR[b])}${esc(n)}</li>`)
-      .join("");
-    const sterren = [["groet", "Groet"], ...Object.entries(d.sterren).map(([k, v]) => [k, v.naam])]
-      .map(([k, n]) => `<li draggable="true" data-nieuw="ster:${k}"><span class="ik ster"></span>${esc(n)}</li>`)
-      .join("");
-    const nevels = Object.entries(d.nevels)
-      .map(([k, n]) => `<li draggable="true" data-nieuw="nevel:${k}"><span class="ik nevel" style="background-image:url(${nevelBeeld(NEVELVORM[k] || "vlinder", NEVELKLEUR[k] || "paars")[0]})"></span>${esc(n)}</li>`)
+    const soorten = [
+      ["planeet", "Planeet · gegevens", ik(PLANEETKLEUR.weer)],
+      ["ster", "Ster · Trinity zegt", '<span class="ik ster"></span>'],
+      ["nevel", "Nevel · keuze", `<span class="ik nevel" style="background-image:url(${nevelBeeld("vlinder", "paars")[0]})"></span>`],
+      ["satelliet", "Einde · waar Trinity spreekt", '<span class="ik" style="background:radial-gradient(circle,#000 40%,#FF8A4C 55%,transparent 72%)"></span>'],
+    ]
+      .map(([k, n, i]) => `<li draggable="true" data-nieuw="${k}">${i}${n}</li>`)
       .join("");
     const eigen = (this.data.eigen || [])
       .map((e, i) => `<li draggable="true" data-nieuw="eigen:${i}">${e.soort === "planeet" ? ik(kleurPlaneet(e)) : `<span class="ik ster" style="background:${kleurSter(e)[0]}"></span>`}${esc(e.naam || "Eigen")}<button class="weg" data-eigenweg="${i}" title="Uit de lijst halen" aria-label="Uit de lijst halen">×</button></li>`)
       .join("");
     this.shadowRoot.querySelector(".la").innerHTML = `
-      <div class="uitleg">Sleep naar de hemel, of klik. Verbind door vanaf het bolletje naast een hemellichaam te slepen.</div>
-      <div><div class="kopje" style="color:#FFD27A">Eigen</div><ul>${eigen}<li class="nieuw" data-nieuw="ster:nieuw">+ Nieuwe ster</li><li class="nieuw" data-nieuw="planeet:eigen">+ Nieuwe planeet</li></ul></div>
-      <div><div class="kopje" style="color:#7FE0C4">Planeten · gegevens</div><ul>${planeten}</ul></div>
-      <div><div class="kopje" style="color:#DCEBFF">Sterren · Trinity zegt</div><ul>${sterren}</ul></div>
-      <div><div class="kopje" style="color:#C9B8FF">Nevels · keuze</div><ul>${nevels}</ul></div>
-      <div><div class="kopje" style="color:#FFB27A">Einde · waar Trinity spreekt</div><ul><li draggable="true" data-nieuw="satelliet:zwart_gat"><span class="ik" style="background:radial-gradient(circle,#000 40%,#FF8A4C 55%,transparent 72%)"></span>Zwart gat</li><li draggable="true" data-nieuw="satelliet:supernova"><span class="ik" style="background:radial-gradient(circle,#fff 25%,#FFD27A 50%,transparent 72%)"></span>Supernova</li></ul></div>`;
+      <div class="uitleg">Sleep naar de hemel, of klik. Welke soort het precies is, kies je daarna bovenaan bij de gegevens. Verbind door vanaf het bolletje naast een hemellichaam te slepen.</div>
+      <ul>${soorten}</ul>
+      <div><div class="kopje" style="color:#FFD27A">Eigen</div>${eigen ? `<ul>${eigen}</ul>` : '<div class="klein">Een ster of planeet die je bewaart als eigen, staat hier.</div>'}</div>`;
   }
 
   // ------------------------------------------------------------------ indeling: telefoon en inklappen
@@ -1901,6 +1894,7 @@ class TrinitySterrenhemel extends HTMLElement {
   }
 
   _speakerNaam(l) {
+    if (l.vorm === "supernova") return "Alle speakers";
     const tabletNaam = () => (this.data.tablets || []).find((t) => t.id === this.data.tablet)?.naam || "Wandtablet";
     const naam = (e) => (this.data.speakers || []).find((s) => s.entity_id === e)?.naam || e;
     if (l.speaker === "tablet") return tabletNaam();
@@ -2011,11 +2005,93 @@ class TrinitySterrenhemel extends HTMLElement {
   }
 
   // Waarschuwen als een einde wil terugvallen op een geheugen dat de zon niet vult.
-  _volumeLet() {
-    const L = Object.values(this._huidig.lichamen);
-    const zon = L.find((l) => l.soort === "zon");
-    const fout = zon?.volume != null && zon.onthouden === false && L.some((l) => l.soort === "satelliet" && l.speaker !== "tablet" && (l.volume_na || "geheugen") === "geheugen");
-    return fout ? '<div class="let">De zon onthoudt het volume niet, maar een einde wil terug naar het geheugen. Het volume blijft dan staan zoals tijdens de begroeting. Zet onthouden aan, of kies bij het einde een vast volume.</div>' : "";
+  // De voorbeelden voor een ster. De groet verschilt per moment.
+  _sterVoorbeeld(sleutel) {
+    const d = this.data.sjablonen;
+    if (!sleutel) return { naam: "Ster", tekst: "", reserve: "", vorm: "fonkel", kleur: "wit" };
+    if (sleutel === "groet") return { naam: "Groet", tekst: d.groet[this.s.moment] || "", reserve: "", vorm: "straal", kleur: "geel" };
+    const [vorm, kleur] = (d.uiterlijk || {})[sleutel] || ["fonkel", "wit"];
+    return { ...kloon(d.sterren[sleutel]), vorm: d.sterren[sleutel].vraag ? "pulsar" : vorm, kleur };
+  }
+  _sterSoort(l) {
+    const tekst = (l.tekst || "").trim();
+    if (!tekst) return "";
+    const d = this.data.sjablonen;
+    if (Object.values(d.groet).some((g) => g.trim() === tekst)) return "groet";
+    return Object.keys(d.sterren).find((k) => (d.sterren[k].tekst || "").trim() === tekst) || "zelf";
+  }
+  _soort(l) {
+    return { planeet: l.bron, nevel: l.keuze, satelliet: l.vorm || "zwart_gat" }[l.soort] ?? this._sterSoort(l);
+  }
+  // Naam, vorm en kleur die bij een soort horen.
+  _soortUiterlijk(soort, sleutel) {
+    const d = this.data.sjablonen;
+    if (soort === "planeet") return { naam: sleutel === "eigen" ? "Eigen planeet" : d.planeten[sleutel], vorm: vormPlaneet({ bron: sleutel }), kleur: sleutel === "eigen" ? "paars" : undefined };
+    if (soort === "nevel") return { naam: d.nevels[sleutel], vorm: NEVELVORM[sleutel], kleur: NEVELKLEUR[sleutel] };
+    const { naam, vorm, kleur } = this._sterVoorbeeld(sleutel === "zelf" ? "" : sleutel);
+    return { naam, vorm, kleur };
+  }
+  _soortVeld(l) {
+    const d = this.data.sjablonen;
+    const nu = this._soort(l);
+    const keuzes = {
+      planeet: () => [...Object.entries(d.planeten).filter(([b]) => b !== "eigen"), ["eigen", "Eigen entiteiten"]],
+      nevel: () => Object.entries(d.nevels),
+      satelliet: () => [["zwart_gat", "Zwart gat · één speaker"], ["supernova", "Supernova · alle speakers"]],
+      ster: () => [...(nu === "zelf" ? [["zelf", "Zelf geschreven"]] : []), ["", "Leeg"], ["groet", "Groet"], ...Object.entries(d.sterren).map(([k, x]) => [k, x.naam])],
+    }[l.soort]();
+    const kop = { planeet: "Welke gegevens", nevel: "Kiezen op", satelliet: "Soort einde", ster: "Voorbeeldtekst" }[l.soort];
+    const wil = this.s.wilSoort?.id === this.s.sel ? this.s.wilSoort.soort : null;
+    return `<label class="veld">${kop}<select data-soort>${keuzes.map(([k, n]) => `<option value="${esc(k)}" ${k === (wil ?? nu) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+      ${wil != null ? '<div class="let">Je hebt de tekst van deze ster zelf aangepast. Wil je die vervangen door het voorbeeld?<div class="rij" style="margin-top:8px"><button class="knop rood" data-actie="soort-ja">Vervangen</button><button class="knop" data-actie="soort-nee">Laat staan</button></div></div>' : ""}`;
+  }
+  _soortWijzig(l, sleutel, zeker) {
+    const was = this._soort(l);
+    if (sleutel === was || sleutel === "zelf") {
+      this.s.wilSoort = null;
+      return this._zij();
+    }
+    if (l.soort === "ster" && was === "zelf" && !zeker) {
+      this.s.wilSoort = { id: this.s.sel, soort: sleutel };
+      return this._zij();
+    }
+    this.s.wilSoort = null;
+    if (l.soort === "satelliet") {
+      l.vorm = sleutel;
+      delete l.volume_na;
+      delete l.volume_vast;
+      if (sleutel === "supernova") {
+        delete l.speaker;
+        // Zonder geheugen: heeft de zon een volume, dan daarna naar een vast volume.
+        const luid = Object.values(this._huidig.lichamen).some((z) => z.soort === "zon" && z.volume != null);
+        l.volume_na = luid ? "vast" : "laten";
+        if (luid) l.volume_vast = 30;
+      } else l.speaker = "tablet";
+    } else {
+      // Wat je zelf een naam, vorm of kleur gaf, blijft.
+      let van = was;
+      if (was === "zelf") van = ["", "groet", ...Object.keys(this.data.sjablonen.sterren)].find((k) => this._sterVoorbeeld(k).naam === l.naam) ?? "";
+      const oud = this._soortUiterlijk(l.soort, van), nieuw = this._soortUiterlijk(l.soort, sleutel);
+      for (const k of ["naam", "vorm", "kleur"]) {
+        if (l[k] && l[k] !== oud[k]) continue;
+        if (nieuw[k]) l[k] = nieuw[k];
+        else delete l[k];
+      }
+      if (l.soort === "planeet") {
+        l.bron = sleutel;
+        if (sleutel === "eigen") l.entiteiten ??= [];
+        else delete l.entiteiten;
+      } else if (l.soort === "nevel") l.keuze = sleutel;
+      else {
+        const { naam, vorm, kleur, ...inhoud } = this._sterVoorbeeld(sleutel);
+        for (const k of ["vraag", "geen_luisteren", "opties"]) delete l[k];
+        Object.assign(l, inhoud);
+      }
+    }
+    this._wijzig();
+    this._naOudeProef();
+    this._teken();
+    this._zij();
   }
 
   _volumeSchuif(veld, waarde) {
@@ -2051,11 +2127,11 @@ class TrinitySterrenhemel extends HTMLElement {
       }
     });
     if (this.s.proef?.route) {
-      const pts = this.s.proef.route.map((r) => L[r.id]).filter(Boolean).map((l) => `${l.x} ${l.y}`);
-      if (pts.length > 1) {
-        const d = "M" + pts.join(" L");
-        html += `<path class="routegloed" d="${d}"></path><path class="route" d="${d}"></path>`;
-      }
+      const d = (this.s.proef.lijnen || [])
+        .filter(([a, b]) => L[a] && L[b])
+        .map(([a, b]) => `M${L[a].x} ${L[a].y} L${L[b].x} ${L[b].y}`)
+        .join(" ");
+      if (d) html += `<path class="routegloed" d="${d}"></path><path class="route" d="${d}"></path>`;
     }
     if (tijdelijk) html += `<path class="tijdelijk" d="M${tijdelijk.x1} ${tijdelijk.y1} L${tijdelijk.x2} ${tijdelijk.y2}"></path>`;
     this.shadowRoot.querySelector("svg.lijnen").innerHTML = html;
@@ -2245,15 +2321,11 @@ class TrinitySterrenhemel extends HTMLElement {
       const e = (this.data.eigen || [])[+sleutel];
       if (!e) return;
       l = kloon(e);
-    } else if (soort === "planeet" && sleutel === "eigen") l = { soort, bron: "eigen", naam: "Eigen planeet", vorm: "ring", kleur: "paars", entiteiten: [] };
-    else if (soort === "planeet") l = { soort, naam: d.planeten[sleutel], bron: sleutel };
-    else if (soort === "nevel") l = { soort, naam: d.nevels[sleutel], keuze: sleutel };
-    else if (soort === "satelliet") l = { soort, naam: "Einde", vorm: sleutel || "zwart_gat", speaker: "tablet" };
-    else if (sleutel === "groet") l = { soort, naam: "Groet", tekst: d.groet[this.s.moment] || "", reserve: "", vorm: "straal", kleur: "geel" };
-    else if (sleutel === "nieuw") l = { soort, naam: "Eigen ster", tekst: "", reserve: "", vorm: "fonkel", kleur: "wit" };
+    } else if (soort === "satelliet") l = { soort, naam: "Einde", vorm: "zwart_gat", speaker: "tablet" };
+    else if (soort === "ster") l = { soort, ...this._sterVoorbeeld("") };
     else {
-      const [vorm, kleur] = (d.uiterlijk || {})[sleutel] || [d.sterren[sleutel].vraag ? "pulsar" : "fonkel", "wit"];
-      l = { soort, ...kloon(d.sterren[sleutel]), vorm: d.sterren[sleutel].vraag ? "pulsar" : vorm, kleur };
+      const eerste = soort === "planeet" ? "weer" : "persoon";
+      l = { soort, naam: d[soort === "planeet" ? "planeten" : "nevels"][eerste], [soort === "planeet" ? "bron" : "keuze"]: eerste };
     }
     let id;
     do id = `${l.soort}_${Math.random().toString(36).slice(2, 7)}`;
@@ -2332,6 +2404,11 @@ class TrinitySterrenhemel extends HTMLElement {
       ${tablet}
     </div>
     <div class="kaart">
+      <h2>Alle speakers</h2>
+      <div class="klein">Hierop spreekt Trinity als een lijn eindigt in een supernova. Vink geen speakergroep aan samen met de speakers die erin zitten.</div>
+      ${[{ entity_id: "tablet", naam: "Wandtablet" }, ...(this.data.speakers || [])].map((sp) => `<label class="dag"><input type="checkbox" data-allespeaker="${esc(sp.entity_id)}" ${(this.data.alle_speakers || []).includes(sp.entity_id) ? "checked" : ""}> ${esc(sp.naam)}</label>`).join("")}
+    </div>
+    <div class="kaart">
       <h2>Weergave</h2>
       <div class="klein">Wat je hier verandert, zie je meteen in de hemel.</div>
       <div class="klein" style="color:#A9D4FF;font-weight:600">Hemel</div>
@@ -2370,11 +2447,11 @@ class TrinitySterrenhemel extends HTMLElement {
       .map((r, i) => `<div class="stap"><span class="nr">${i + 1}</span><span><b>${esc(r.naam)}</b> · ${esc(r.bijdrage || "")}</span></div>`)
       .join("");
     return `<div class="kaart goud">
-      <div class="rij" style="justify-content:space-between"><b style="color:#FFE2A0">Proefroute · ${esc(p.persoon)}</b><span class="klein">${esc(p.speaker)}${p.luisteren ? " · luistert" : ""}</span></div>
+      <div class="rij" style="justify-content:space-between"><b style="color:#FFE2A0">Proefroute · ${esc(p.persoon)}</b><span class="klein">${esc(String(p.speaker || "").split(" + ").map((e) => (e.startsWith("media_player.") ? this._speakerNaam({ speaker: e }) : e)).join(" + "))}${p.luisteren ? " · luistert" : ""}</span></div>
       ${stappen}
       <div class="klein" style="color:#C9A867">Opdracht voor Trinity</div><pre>${esc(p.opdracht)}</pre>
       <div class="klein" style="color:#C9A867">Reservetekst</div><pre>${esc(p.reserve)}</pre>
-      <label class="veld" style="color:#C9A867">Uitspreken op<select data-veld="proefspeaker"><option value="">Zoals het einde van de route</option><option value="tablet" ${this.s.proefSpeaker === "tablet" ? "selected" : ""}>Wandtablet</option>${(this.data.speakers || []).map((sp) => `<option value="${esc(sp.entity_id)}" ${sp.entity_id === this.s.proefSpeaker ? "selected" : ""}>${esc(sp.naam)}</option>`).join("")}</select></label>
+      <label class="veld" style="color:#C9A867">Uitspreken op<select data-veld="proefspeaker"><option value="">Zoals de eindes van de route</option><option value="alle" ${this.s.proefSpeaker === "alle" ? "selected" : ""}>Alle speakers</option><option value="tablet" ${this.s.proefSpeaker === "tablet" ? "selected" : ""}>Wandtablet</option>${(this.data.speakers || []).map((sp) => `<option value="${esc(sp.entity_id)}" ${sp.entity_id === this.s.proefSpeaker ? "selected" : ""}>${esc(sp.naam)}</option>`).join("")}</select></label>
       <div class="rij"><button class="knop goud" data-actie="spreek">Laat horen</button><button class="knop" data-actie="proef">Sluit proef</button></div>
       ${p.uitkomst && p.uitkomst !== "niet uitgesproken (proef)" ? `<div class="klein">${esc(p.uitkomst)}</div>` : ""}
     </div>`;
@@ -2395,11 +2472,12 @@ class TrinitySterrenhemel extends HTMLElement {
     if (!l) {
       return `<div class="kaart"><h2>${esc(this._mn(this.s.moment))}</h2>
         <div class="klein">Klik op een hemellichaam om het aan te passen. Sleep om te verplaatsen. Trek vanaf het bolletje naast een hemellichaam een lijn naar een ander, of kies <b>Verbind met…</b>.</div>
-        <div class="klein">De route begint bij de zon. Bij een nevel kiest hij de eerste lijn die past. Sterren die meedoen, maken samen de opdracht voor Trinity. Het einde (zwart gat of supernova) bepaalt waar Trinity spreekt.</div>
+        <div class="klein">De route begint bij de zon en volgt alle lijnen; wat hoger in de hemel staat, komt eerst. Een nevel kiest: alleen de lijnen met de voorwaarde die past, doen mee. Sterren die meedoen, maken samen de opdracht voor Trinity. Een zwart gat spreekt op één speaker, een supernova op alle. Bij meer eindes spreekt Trinity overal tegelijk.</div>
         <div class="klein">${this._isEigen() ? "Dit is een eigen moment." : this.data.aangepast[this.s.moment] ? "Dit sterrenbeeld is met de hand aangepast." : "Dit is het basisvoorbeeld; het volgt de personen in de instellingen tot je het aanpast."}</div>
         ${this._isEigen() ? '<div class="rij"><button class="knop blauw" data-actie="moment-wijzig">Moment aanpassen</button></div>' : ""}</div>`;
     }
-    let velden = `<label class="veld">Naam<input type="text" data-l="naam" value="${esc(l.naam || "")}"></label>`;
+    let velden = l.soort === "zon" ? "" : this._soortVeld(l);
+    velden += `<label class="veld">Naam<input type="text" data-l="naam" value="${esc(l.naam || "")}"></label>`;
     if (l.soort === "zon") {
       const mo = this.data.momenten[this.s.moment] || {};
       velden += this._isEigen()
@@ -2409,9 +2487,7 @@ class TrinitySterrenhemel extends HTMLElement {
       velden += `<div class="veld">Volume tijdens de begroeting
           <label class="dag"><input type="checkbox" data-volaan="volume" ${zet ? "checked" : ""}> Volume aanpassen</label>
           ${zet ? this._volumeSchuif("volume", l.volume) : ""}</div>
-        <label class="dag"><input type="checkbox" data-onthouden ${l.onthouden !== false ? "checked" : ""}> Huidig volume onthouden</label>
-        <div class="klein">Geldt voor de speaker aan het einde van de lijn. De wandtablet gebruikt zijn eigen volume uit de Trinity-app.</div>
-        ${this._volumeLet()}`;
+        <div class="klein">Geldt voor alle speakers aan het einde van de lijnen. Een zwart gat zet het volume daarna terug zoals het was. De wandtablet gebruikt zijn eigen volume uit de Trinity-app.</div>`;
     } else if (l.soort === "planeet" && l.bron === "eigen") {
       const ents = l.entiteiten || [];
       const sl = slug(l.naam || "eigen");
@@ -2422,11 +2498,10 @@ class TrinitySterrenhemel extends HTMLElement {
         <div class="klein">Sterren na deze planeet gebruiken de waarden zo: ${ents.filter((e) => e.woord).map((e) => `<span class="chip">{{ ${esc(sl)}.${esc(slug(e.woord))} }}</span>`).join(" ") || "kies eerst een entiteit en een woord"}.</div>
         <div class="rij"><button class="knop blauw" data-actie="eigen-bewaar">Bewaar als eigen</button></div>`;
     } else if (l.soort === "planeet") {
-      velden += `<label class="veld">Gegevens<select data-l="bron">${Object.entries(this.data.sjablonen.planeten).filter(([b]) => b !== "eigen").map(([b, n]) => `<option value="${b}" ${b === l.bron ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label><div class="klein">${PLANEETUITLEG[l.bron] || ""} Sterren na deze planeet kunnen de gegevens gebruiken.</div>`;
+      velden += `<div class="klein">${PLANEETUITLEG[l.bron] || ""} Sterren na deze planeet kunnen de gegevens gebruiken.</div>`;
       velden += this._uiterlijk(l, VORMNAAM_PLANEET, vormPlaneet(l), l.kleur || "");
     } else if (l.soort === "nevel") {
       velden += this._uiterlijk(l, VORMNAAM_NEVEL, vormNevel(l), kleurNevel(l));
-      velden += `<label class="veld">Keuze<select data-l="keuze">${Object.entries(this.data.sjablonen.nevels).map(([k, n]) => `<option value="${k}" ${k === l.keuze ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`;
       const uit = sb.lijnen.map((lijn, i) => [lijn, i]).filter(([lijn]) => lijn.van === id);
       velden += uit.length
         ? uit.map(([lijn, i]) => `<label class="veld">Naar ${esc(sb.lichamen[lijn.naar]?.naam)}<input type="text" data-lijnals="${i}" value="${esc(lijn.als ?? "*")}"></label>`).join("")
@@ -2456,20 +2531,26 @@ class TrinitySterrenhemel extends HTMLElement {
         <label class="veld">Opties, één per regel (Trinity krijgt er één als {{ keuze }})<textarea rows="3" data-l="opties">${esc((l.opties || []).join("\n"))}</textarea></label>
         <div class="rij"><button class="knop blauw" data-actie="eigen-bewaar">Bewaar als eigen</button></div>`;
     } else if (l.soort === "satelliet") {
-      const oud = (this.data.momenten[this.s.moment] || {}).speaker;
-      velden += `<label class="veld">Uiterlijk<select data-l="vorm">${Object.entries(EINDENAAM).map(([k, n]) => `<option value="${k}" ${k === (l.vorm || "zwart_gat") ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-        <label class="veld">Trinity spreekt op<select data-l="speaker">
+      const na = l.volume_na || (l.vorm === "supernova" ? "laten" : "geheugen");
+      const daarna = (keuzes) => `<label class="veld">Volume daarna<select data-l="volume_na">${keuzes.map(([k, n]) => `<option value="${k}" ${k === na ? "selected" : ""}>${n}</option>`).join("")}</select></label>${na === "vast" ? this._volumeSchuif("volume_vast", l.volume_vast ?? 30) : ""}`;
+      if (l.vorm === "supernova") {
+        const namen = (this.data.alle_speakers || []).map((e) => this._speakerNaam({ speaker: e }));
+        velden += `<div class="klein">Trinity spreekt tegelijk op: <b>${esc(namen.join(", ") || "nog geen enkele speaker")}</b>.</div>
+          <div class="rij"><button class="knop" data-actie="inst">Speakers kiezen</button></div>
+          ${daarna([["vast", "Zelf ingesteld"], ["laten", "Zo laten"]])}
+          <div class="klein">Een supernova heeft geen geheugen. Het volume tijdens de begroeting stel je in bij de zon.</div>`;
+      } else {
+        velden += `<label class="veld">Trinity spreekt op<select data-l="speaker">
           ${l.speaker ? "" : `<option value="" selected>Nog niet gekozen: ${esc(this._speakerNaam(l))} (eerdere instelling)</option>`}
           <option value="tablet" ${l.speaker === "tablet" ? "selected" : ""}>Wandtablet</option>
           ${(this.data.speakers || []).map((sp) => `<option value="${esc(sp.entity_id)}" ${sp.entity_id === l.speaker ? "selected" : ""}>${esc(sp.naam)}</option>`).join("")}
-        </select></label>
-        <div class="klein">Alleen de wandtablet laat de visual zien en kan na een vraag luisteren. Elke tak mag een eigen einde hebben.</div>`;
-      const na = l.volume_na || "geheugen";
-      if (l.speaker !== "tablet")
-        velden += `<label class="veld">Volume daarna<select data-l="volume_na"><option value="geheugen" ${na === "geheugen" ? "selected" : ""}>Uit geheugen (zoals het was)</option><option value="vast" ${na === "vast" ? "selected" : ""}>Zelf ingesteld</option><option value="laten" ${na === "laten" ? "selected" : ""}>Zo laten</option></select></label>
-          ${na === "vast" ? this._volumeSchuif("volume_vast", l.volume_vast ?? 30) : ""}
-          <div class="klein">Het volume tijdens de begroeting stel je in bij de zon.</div>${this._volumeLet()}`;
-      if (!l.speaker && oud) velden += `<div class="klein">Eerder ingesteld bij dit moment: ${esc(oud)}.</div>`;
+        </select></label>`;
+        if (l.speaker === "tablet") velden += '<div class="klein">Alleen de wandtablet laat de visual zien en kan na een vraag luisteren.</div>';
+        // Een vast volume bij een zwart gat komt van een eerdere versie en blijft werken.
+        else if (na !== "geheugen") velden += daarna([["geheugen", "Uit geheugen (zoals het was)"], ["vast", "Zelf ingesteld"], ["laten", "Zo laten"]]);
+        else velden += '<div class="klein">Volume daarna: uit het geheugen, dus zoals deze speaker stond.</div>';
+        velden += '<div class="klein">Wil je op meer speakers tegelijk? Zet er een tweede einde bij en trek daar ook een lijn naartoe.</div>';
+      }
     }
     const kop = l.soort === "satelliet" ? EINDENAAM[l.vorm || "zwart_gat"] : l.naam || "";
     return `<div class="kaart"><div class="klein">${SOORTNAAM[l.soort] || l.soort}</div><h2>${esc(kop)}</h2>${velden}
@@ -2585,6 +2666,10 @@ class TrinitySterrenhemel extends HTMLElement {
       if (klaar && t.value) this._tabletKiezen(t.value);
       return;
     }
+    if (t.dataset.allespeaker) {
+      if (klaar) this._alleSpeakers(t.dataset.allespeaker, t.checked);
+      return;
+    }
     if (t.dataset.zoek) {
       if (!klaar) return this._treffers(t);
       // Zelf een entity_id getypt en weggeklikt.
@@ -2604,14 +2689,12 @@ class TrinitySterrenhemel extends HTMLElement {
     }
     const sb = this._huidig;
     const l = this.s.sel && sb.lichamen[this.s.sel];
-    if (l && (t.dataset.vol || t.dataset.volaan || t.dataset.onthouden != null)) {
+    if (l && (t.dataset.vol || t.dataset.volaan)) {
       if (t.dataset.vol) {
         l[t.dataset.vol] = +t.value;
         t.parentElement.querySelector("output").textContent = `${t.value}%`;
-      } else if (t.dataset.volaan) {
-        if (t.checked) l.volume = l.volume ?? 40;
-        else delete l.volume;
-      } else l.onthouden = t.checked;
+      } else if (t.checked) l.volume = l.volume ?? 40;
+      else delete l.volume;
       this._wijzig();
       this._naOudeProef();
       if (klaar && !t.dataset.vol) this._zij();
@@ -2625,6 +2708,10 @@ class TrinitySterrenhemel extends HTMLElement {
       return;
     }
     if (!l) return;
+    if (t.dataset.soort != null) {
+      if (klaar) this._soortWijzig(l, t.value);
+      return;
+    }
     if (t.dataset.als && l.regels?.als) {
       l.regels.als[t.dataset.als] = t.value;
       this._wijzig();
@@ -2646,7 +2733,6 @@ class TrinitySterrenhemel extends HTMLElement {
       else if (veld === "speaker" && !t.value) delete l.speaker;
       else l[veld] = t.value;
       if (veld === "volume_na" && t.value === "vast") l.volume_vast ??= 30;
-      if (veld === "bron") l.naam = l.naam || this.data.sjablonen.planeten[t.value];
       this._wijzig();
       this._naOudeProef();
       if (veld === "naam") {
@@ -2656,7 +2742,7 @@ class TrinitySterrenhemel extends HTMLElement {
           this._zij();
         }
       }
-      if (["bron", "keuze", "vorm", "speaker", "volume_na"].includes(veld) && klaar) {
+      if (["vorm", "speaker", "volume_na"].includes(veld) && klaar) {
         this._teken();
         this._zij();
       }
@@ -2787,6 +2873,13 @@ class TrinitySterrenhemel extends HTMLElement {
       return this._weergaveBewaar();
     }
     switch (t.dataset.actie) {
+      case "soort-ja":
+        if (gekozen && this.s.wilSoort?.id === this.s.sel) this._soortWijzig(gekozen, this.s.wilSoort.soort, true);
+        break;
+      case "soort-nee":
+        this.s.wilSoort = null;
+        this._zij();
+        break;
       case "menu":
         this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }));
         break;
@@ -2970,6 +3063,16 @@ class TrinitySterrenhemel extends HTMLElement {
     }
   }
 
+  async _alleSpeakers(id, aan) {
+    const lijst = (this.data.alle_speakers || []).filter((x) => x !== id);
+    if (aan) lijst.push(id);
+    this.data.alle_speakers = lijst;
+    try {
+      await this._hass.callWS({ type: "trinity_begroeting/alle_speakers", speakers: lijst });
+    } catch (fout) {
+      this._melding(`De speakers zijn niet bewaard: ${fout.message || fout}`, true);
+    }
+  }
   async _tabletKiezen(id) {
     try {
       await this._hass.callWS({ type: "trinity_begroeting/tablet", tablet: id });
