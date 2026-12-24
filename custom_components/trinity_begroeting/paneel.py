@@ -49,6 +49,8 @@ WEERGAVE_STANDAARD = {
     "fonkel": True,
     "einde": True,
     "bezoekers": True,
+    "ontmoetingen": True,
+    "schieten": True,
     "rm": True,
     "snelheid": "rustig",
 }

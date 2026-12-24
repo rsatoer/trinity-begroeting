@@ -100,6 +100,13 @@ een hemellichaam; tik erop om het aan te passen in het venster dat omhoog schuif
 Verbinden gaat met **Verbind met…** en daarna een tik op het volgende hemellichaam. Persoon en instellingen staan
 onder **⋯**. Op een groter scherm klap je de lijst en de details in met de knopjes **‹** en **›**.
 
+### Zoomen en ruimteverkeer
+
+Op een computer zoom je met het muiswiel en schuif je door de lege hemel te slepen; **Passend** gaat terug. Af en toe
+vliegt er iets langs: een astronaut, aliens, de Komeetjagers, de Roestvloot of de Ruimtewacht. Heel soms beleven ze
+iets met elkaar. In het tandwiel zet je **Bezoekers**, **Ontmoetingen** en **Schieten** aan of uit, en met
+**Laat er een zien** hoef je niet te wachten.
+
 ### Eigen momenten
 
 Met de **+** naast de tabbladen maak je een eigen moment: een naam, tijden, dagen en waarmee het begint.

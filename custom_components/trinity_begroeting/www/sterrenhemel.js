@@ -230,12 +230,6 @@ function svgEinde(uid, l) {
     </g></svg>`;
 }
 
-const BEZOEKER_SVG = {
-  satelliet: `<svg width="46" height="24" viewBox="0 0 46 24"><rect x="1" y="8" width="15" height="8" fill="#2F6FD0" stroke="#9CC4F5" stroke-width=".8"/><rect x="30" y="8" width="15" height="8" fill="#2F6FD0" stroke="#9CC4F5" stroke-width=".8"/><line x1="16" y1="12" x2="19" y2="12" stroke="#CFE3FF"/><line x1="27" y1="12" x2="30" y2="12" stroke="#CFE3FF"/><rect x="19" y="6" width="8" height="12" rx="1.5" fill="#DCEBFF"/><circle cx="23" cy="4" r="1.3" fill="#FF6B6B" class="knipper"/></svg>`,
-  shuttle: `<svg width="58" height="22" viewBox="0 0 58 22"><path d="M6 11 L2 7 L2 15Z" fill="#FFB25C" class="vlam"/><path d="M8 8 L40 7 Q52 8 56 11 Q52 14 40 15 L8 14Z" fill="#F4F6FA"/><path d="M18 14 L30 14 L24 21 L16 21Z" fill="#D7DCE6"/><path d="M42 8.5 Q50 9 53 11 L42 11Z" fill="#26324F"/><path d="M8 8 L14 3 L20 3 L18 8Z" fill="#D7DCE6"/><rect x="8" y="10.4" width="30" height="1.2" fill="#C2322B"/></svg>`,
-  ufo: `<svg width="50" height="34" viewBox="0 0 50 34"><path d="M17 26 L33 26 L40 34 L10 34Z" fill="rgba(170,255,200,.18)" class="straal-ufo"/><ellipse cx="25" cy="13" rx="9" ry="8" fill="rgba(170,230,255,.75)"/><ellipse cx="25" cy="20" rx="23" ry="6.5" fill="#9AA6BF"/><ellipse cx="25" cy="18.5" rx="23" ry="5" fill="#C9D2E3"/><circle cx="10" cy="20" r="1.6" fill="#FFD27A" class="knipper"/><circle cx="25" cy="23" r="1.6" fill="#7FE0C4" class="knipper" style="animation-delay:.3s"/><circle cx="40" cy="20" r="1.6" fill="#FF8AC8" class="knipper" style="animation-delay:.6s"/></svg>`,
-};
-
 // ------------------------------------------------------------------ nevels
 
 const NEVELVORM = { persoon: "vlinder", dag: "ring", herkomst: "zuilen", kans: "spiraal" };
@@ -352,6 +346,570 @@ function nevelBeeld(vorm, kleur) {
   return (_nevels[sleutel] = lagen);
 }
 
+// ------------------------------------------------------------------ ruimteverkeer
+// Bezoekers en ontmoetingen op één doek achter de sterrenbeelden. Het doek tekent alleen als er iets vliegt.
+// Alles vliegt van links naar rechts; de helft van de keren wordt het hele tafereel gespiegeld.
+
+const klem = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const fase = (t, a, b) => klem((t - a) / (b - a));
+const glad = (x) => x * x * (3 - 2 * x);
+const tussen = (a, b, f) => a + (b - a) * f;
+
+// ---- hoekige schepen: een paar vlakken, echt in 3D gedraaid, elk vlak een eigen tint
+function lichaam3d() {
+  const punten = [], vlakken = [];
+  return {
+    punten,
+    vlakken,
+    vlak(kleur, ...ps) {
+      const i = ps.map((p) => punten.push(p) - 1);
+      vlakken.push([kleur, i]);
+    },
+    doos(kleur, x, y, z, b, h, d) {
+      const p = (i, j, k) => [x + (i * b) / 2, y + (j * h) / 2, z + (k * d) / 2];
+      for (const [u, v, w] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]])
+        for (const s of [-1, 1]) {
+          const hoek = (a, c) => {
+            const q = [0, 0, 0];
+            q[u] = s;
+            q[v] = a * s;
+            q[w] = c;
+            return p(...q);
+          };
+          this.vlak(kleur, hoek(-1, -1), hoek(1, -1), hoek(1, 1), hoek(-1, 1));
+        }
+    },
+  };
+}
+
+const KOMEETJAGER = (() => {
+  const m = lichaam3d();
+  const ring = (x, r, n, draai = 0) => Array.from({ length: n }, (_, i) => [x, r * Math.cos(((i + draai) / n) * 2 * Math.PI), r * Math.sin(((i + draai) / n) * 2 * Math.PI)]);
+  const voor = ring(4, 8, 6), achter = ring(-9, 5.5, 6);
+  const tint = [[40, 190, 190], [70, 215, 205], [30, 165, 175]];
+  for (let i = 0; i < 6; i++) {
+    const j = (i + 1) % 6;
+    m.vlak(tint[i % 3], [15, 0, 0], voor[i], voor[j]);
+    m.vlak(tint[(i + 1) % 3], voor[i], achter[i], achter[j], voor[j]);
+  }
+  m.vlak([255, 190, 110], ...achter.slice().reverse());
+  // De hoepel: acht losse stukken, twee ervan zijn motoren.
+  const bu = ring(-1, 17, 8, 0.5), bi = ring(-1, 13.5, 8, 0.5), au = ring(-6, 17, 8, 0.5), ai = ring(-6, 13.5, 8, 0.5);
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8, k = i % 4 === 1 ? [255, 140, 50] : i % 2 ? [55, 120, 140] : [75, 150, 165];
+    m.vlak(k, bi[i], bu[i], bu[j], bi[j]);
+    m.vlak(k, au[i], ai[i], ai[j], au[j]);
+    m.vlak(k, bu[i], au[i], au[j], bu[j]);
+    m.vlak(k, ai[i], bi[i], bi[j], ai[j]);
+  }
+  return m;
+})();
+
+const ROESTSCHIP = (() => {
+  const m = lichaam3d();
+  m.doos([125, 85, 60], 0, 0, 0, 64, 16, 18);
+  m.doos([165, 90, 50], -16, -13, 1, 20, 11, 15);
+  m.doos([95, 105, 90], 7, -12, -1, 22, 9, 16);
+  m.doos([150, 120, 75], 38, 2, 0, 14, 11, 12);
+  m.doos([110, 70, 55], 26, -15, 3, 11, 15, 9);
+  m.doos([80, 70, 70], -37, -3, 5, 12, 8, 7);
+  m.doos([80, 70, 70], -36, 5, -5, 10, 7, 7);
+  m.doos([170, 130, 80], -4, 10, 4, 24, 5, 8);
+  return m;
+})();
+
+function teken3d(c, m, rol, stamp, gier) {
+  // In stapjes draaien, zoals toen een beeldje per keer.
+  const stap = (h) => Math.round(h / 0.09) * 0.09;
+  const [cr, sr, cp, sp, cy, sy] = [rol, stamp, gier].flatMap((h) => [Math.cos(stap(h)), Math.sin(stap(h))]);
+  const P = m.punten.map(([x, y, z]) => {
+    let y1 = y * cr - z * sr, z1 = y * sr + z * cr;
+    const x2 = x * cy + z1 * sy, z2 = -x * sy + z1 * cy;
+    const y3 = y1 * cp - z2 * sp, z3 = y1 * sp + z2 * cp;
+    return [x2, y3, z3];
+  });
+  const klaar = [];
+  for (const [kl, idx] of m.vlakken) {
+    const [a, b, d] = idx.map((i) => P[i]);
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const l = Math.hypot(...n) || 1;
+    // De normaal altijd naar de kijker; op diepte sorteren doet de rest.
+    const s = (n[2] < 0 ? -1 : 1) / l;
+    n = n.map((q) => q * s);
+    const licht = 0.42 + 0.75 * Math.max(0, -0.35 * n[0] * -1 - 0.7 * n[1] + 0.55 * n[2]);
+    klaar.push([idx.reduce((t, i) => t + P[i][2], 0) / idx.length, `rgb(${kl.map((q) => Math.min(255, Math.round(q * licht))).join(",")})`, idx]);
+  }
+  klaar.sort((p, q) => p[0] - q[0]);
+  for (const [, kl, idx] of klaar) {
+    c.fillStyle = c.strokeStyle = kl;
+    c.lineWidth = 0.5;
+    c.beginPath();
+    idx.forEach((i, k) => c[k ? "lineTo" : "moveTo"](P[i][0], P[i][1]));
+    c.closePath();
+    c.fill();
+    c.stroke();
+  }
+}
+
+// ---- tekeningen: neus naar rechts, midden op (0, 0)
+const veeg = (c, kl, d) => {
+  c.fillStyle = kl;
+  c.fill(new Path2D(d));
+};
+const rond = (c, kl, x, y, r, r2 = r, h = 0) => {
+  c.fillStyle = kl;
+  c.beginPath();
+  c.ellipse(x, y, r, r2, h, 0, 7);
+  c.fill();
+};
+const streep = (c, kl, b, ...p) => {
+  c.strokeStyle = kl;
+  c.lineWidth = b;
+  c.lineCap = c.lineJoin = "round";
+  c.beginPath();
+  p.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](x, y));
+  c.stroke();
+};
+const TEKEN = {
+  satelliet(c, t) {
+    for (const x of [-25, 9]) {
+      c.fillStyle = "#2F6FD0";
+      c.fillRect(x, -5, 16, 10);
+      streep(c, "#9CC4F5", 0.8, [x, -5], [x + 16, -5], [x + 16, 5], [x, 5], [x, -5]);
+      streep(c, "#9CC4F5", 0.6, [x + 5.3, -5], [x + 5.3, 5]);
+      streep(c, "#9CC4F5", 0.6, [x + 10.6, -5], [x + 10.6, 5]);
+    }
+    streep(c, "#CFE3FF", 1.2, [-9, 0], [9, 0]);
+    c.fillStyle = "#DCEBFF";
+    c.fillRect(-5, -7, 10, 14);
+    streep(c, "#DCEBFF", 1, [0, -7], [0, -12]);
+    rond(c, t % 1.2 < 0.5 ? "#FF6B6B" : "#5A2A35", 0, -13, 1.8);
+  },
+  shuttle(c, t) {
+    const v = 7 + 3 * Math.sin(t * 40);
+    veeg(c, "rgba(255,150,60,.75)", `M-31 -5 L${-34 - v} -1 L-31 4Z`);
+    veeg(c, "#FFE9B0", `M-31 -3 L${-32 - v / 2} -1 L-31 2Z`);
+    // Staartvin bovenop, laadruim, neus, zwarte buik en vleugel opzij.
+    veeg(c, "#E3E8F1", "M-30 -7 L-37 -25 L-28 -25 L-13 -7Z");
+    veeg(c, "#2A3350", "M-37 -25 L-28 -25 L-26.4 -23 L-36.2 -23Z");
+    veeg(c, "#F5F7FB", "M-32 -8 Q-31 -9 -28 -9 L14 -9 Q26 -8.5 34 -1 Q36 2 32 4 L-31 5Z");
+    veeg(c, "#C9D0DE", "M-30 -9 L-20 -9 L-24 -4 L-32 -4Z");
+    veeg(c, "#20273D", "M-32 3 L33 1.5 Q35 4 29 6 L-28 7Z");
+    veeg(c, "#20273D", "M36 1.5 Q35 -1.5 31 -3.4 Q30 0 32 4Z");
+    veeg(c, "#D5DBE7", "M6 0 L-10 0 L-29 5 L-33 11 L-14 10Z");
+    veeg(c, "#20273D", "M-29 5 L-33 11 L-14 10 L-15 8.8 L-30 9Z");
+    veeg(c, "#26324F", "M20 -7 L26 -4.6 L24 -3 L18.6 -4.8Z");
+    streep(c, "#B9C2D3", 0.7, [-17, -6.5], [14, -6.5]);
+    for (const x of [-6, 0, 6]) rond(c, "#26324F", x, -3.6, 0.9);
+  },
+  ufo(c, t, a = {}) {
+    if (a.straal) {
+      const g = c.createLinearGradient(0, 6, 0, a.straal);
+      g.addColorStop(0, "rgba(170,255,200,.45)");
+      g.addColorStop(1, "rgba(170,255,200,0)");
+      veeg(c, g, `M-8 5 L8 5 L26 ${a.straal} L-26 ${a.straal}Z`);
+    }
+    rond(c, "#5FBF7A", 0, -7, 4, 5);
+    rond(c, "#10202A", -1.6, -8, 1, 1.5);
+    rond(c, "#10202A", 1.8, -8, 1, 1.5);
+    rond(c, "rgba(170,230,255,.4)", 0, -6, 10, 9);
+    rond(c, "#8C98B2", 0, 2, 25, 7);
+    rond(c, "#C9D2E3", 0, 0, 25, 5.4);
+    ["#FFD27A", "#7FE0C4", "#FF8AC8", "#8FD3FF"].forEach((k, i) => rond(c, Math.floor(t * 5) % 4 === i ? "#fff" : k, -16 + i * 10.6, 3.4 - Math.abs(i - 1.5) * 0.7, 1.7));
+  },
+  astronaut(c, t, a = {}) {
+    const kabel = a.kabel ?? 30;
+    if (kabel) {
+      c.strokeStyle = "#FFB25C";
+      c.lineWidth = 1.3;
+      c.beginPath();
+      c.moveTo(-6, 3);
+      for (let i = 1; i <= 10; i++) c.lineTo(-6 - (i / 10) * kabel, 3 + Math.sin(i * 0.9 - t * 3) * i * 0.8);
+      c.stroke();
+    }
+    const z = a.zwaai ? Math.sin(t * 9) * 5 : Math.sin(t * 1.3) * 2;
+    streep(c, "#D8DEEA", 5, [-2, 8], [-5, 15 + Math.sin(t) * 1.5]);
+    streep(c, "#D8DEEA", 5, [3, 8], [6, 15 - Math.sin(t) * 1.5]);
+    c.fillStyle = "#A9B4C8";
+    c.fillRect(-9.5, -5, 7, 13);
+    rond(c, "#F2F5FA", 0, 2, 7, 8.5);
+    streep(c, "#F2F5FA", 4.4, [-5, -1], [-11, 5]);
+    streep(c, "#F2F5FA", 4.4, [5, -1], a.zwaai ? [11 + z * 0.4, -10] : [12, 3 + z]);
+    c.fillStyle = "#E0574F";
+    c.fillRect(-2.5, 1, 6, 3.4);
+    rond(c, "#F2F5FA", 1, -10, 7.4);
+    rond(c, "#22315A", 3, -10, 5, 4.6);
+    rond(c, "rgba(255,255,255,.8)", 5, -12, 1.4, 1);
+  },
+  scooter(c, t, a = {}) {
+    for (let i = 0; i < 3; i++) rond(c, `rgba(150,255,170,${0.5 - i * 0.15})`, -21 - i * 6 - ((t * 20) % 6), 8, 2.6 - i * 0.6);
+    veeg(c, "#E667A8", "M-18 5 Q-14 0 -4 3 L10 3 Q14 -2 17 -4 L19 -2 Q16 8 10 11 L-14 11Z");
+    streep(c, "#7A3D66", 1.8, [15, -2], [11, -9]);
+    rond(c, "#C7D4EA", -11, 13, 4, 2.4);
+    rond(c, "#C7D4EA", 9, 13, 4, 2.4);
+    rond(c, "#58B368", -3, -3, 5.5, 7);
+    streep(c, "#58B368", 2.6, [0, -5], a.zwaai ? [6, -15 + Math.sin(t * 9) * 3] : [10, -8]);
+    rond(c, "#6CCB7C", -2, -14, 8.5, 6.5);
+    for (const [i, x] of [-6.5, -1.5, 3.5].entries()) {
+      streep(c, "#6CCB7C", 1.4, [x, -18], [x * 1.25, -23 - (i === 1 ? 2 : 0)]);
+      rond(c, "#fff", x * 1.25, -24 - (i === 1 ? 2 : 0), 2.5);
+      if (t % 3.1 > 0.14) rond(c, "#10202A", x * 1.25 + 0.8, -24 - (i === 1 ? 2 : 0), 1.1);
+    }
+    streep(c, "#24603A", 1.1, [-5, -12], [-1.5, -10.5], [2.5, -12]);
+  },
+  inktvis(c, t) {
+    for (let i = 0; i < 5; i++) {
+      const x = -8 + i * 4;
+      streep(c, "#8A5BD6", 2.6, [x, 5], [x + Math.sin(t * 4 + i) * 2, 10], [x + Math.sin(t * 4 + i + 1) * 3.4, 15]);
+    }
+    rond(c, "#A578EE", 0, -2, 10, 10);
+    rond(c, "#fff", -3, -3, 3, 3.6);
+    rond(c, "#fff", 4, -3, 3, 3.6);
+    rond(c, "#2B1450", -2, -2.6, 1.5);
+    rond(c, "#2B1450", 5, -2.6, 1.5);
+    rond(c, "#2B1450", 1, 3, 1.6 + Math.sin(t * 2) * 0.7, 1.2);
+    rond(c, "rgba(160,225,255,.16)", 0, 2, 20, 20);
+    c.strokeStyle = "rgba(190,235,255,.75)";
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.arc(0, 2, 20, 0, 7);
+    c.stroke();
+    streep(c, "rgba(255,255,255,.7)", 2, [-13, -8], [-10, -12], [-6, -14.5]);
+    c.fillStyle = "#6B7A9C";
+    c.fillRect(-7, 21, 14, 4);
+    for (const x of [-4, 4]) rond(c, `rgba(140,220,255,${0.4 + 0.4 * Math.sin(t * 25 + x)})`, x, 28, 1.8, 3);
+  },
+  wacht(c, t, a = {}) {
+    rond(c, `rgba(130,210,255,${0.55 + 0.25 * Math.sin(t * 30)})`, -34, 2, 8, 3.4);
+    const g = a.grijp ?? 10;
+    streep(c, "#8894AE", 3, [16, 8], [22 + g * 0.4, 14], [24 + g, 9]);
+    streep(c, "#C9D2E3", 2, [24 + g, 9], [29 + g, 5]);
+    streep(c, "#C9D2E3", 2, [24 + g, 9], [29 + g, 13]);
+    veeg(c, "#F2B632", "M-27 -8 Q-28 -11 -23 -11 L8 -11 Q22 -10 25 0 Q26 10 14 11 L-22 11 Q-29 10 -28 4Z");
+    veeg(c, "#C98D1B", "M-28 5 L25 5 Q23 11 14 11 L-22 11 Q-28 10 -28 5Z");
+    veeg(c, "#22315A", "M6 -8 Q18 -7 20 1 L6 1Z");
+    veeg(c, "rgba(170,225,255,.65)", "M8 -6 Q15 -5 17 -1 L8 -1Z");
+    for (let i = 0; i < 4; i++) veeg(c, "#2A2A32", `M${-22 + i * 7} 11 L${-18.5 + i * 7} 11 L${-15.5 + i * 7} 5 L${-19 + i * 7} 5Z`);
+    const aan = t % 0.7 < 0.35;
+    rond(c, aan ? "rgba(90,160,255,.4)" : "rgba(255,90,90,.3)", -8, -14, 11);
+    rond(c, aan ? "#8FC0FF" : "#FF7A7A", -8, -13, 3.4, 3);
+  },
+};
+
+class Ruimteverkeer {
+  constructor(vak) {
+    this.vak = vak;
+    this.doek = document.createElement("canvas");
+    this.doek.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
+    vak.appendChild(this.doek);
+    this.c = this.doek.getContext("2d");
+  }
+
+  get bezig() {
+    return !!this.scene;
+  }
+
+  // Een tafereel beginnen. Dat is een functie (w, t, dt) die alles op tijdstip t tekent.
+  begin(naam, schieten = true) {
+    this.stop();
+    const maak = TAFEREEL[naam];
+    if (!maak || !this.vak.clientWidth) return false;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.W = this.vak.clientWidth;
+    this.H = this.vak.clientHeight;
+    this.doek.width = this.W * dpr;
+    this.doek.height = this.H * dpr;
+    this.dpr = dpr;
+    this.s = Math.min(1.15, Math.max(0.75, this.W / 900));
+    this.spiegel = Math.random() < 0.5;
+    this.schieten = schieten;
+    this.t = 0;
+    this.vonken = [];
+    this.klok = {};
+    this.scene = maak(this);
+    let vorig = 0;
+    const loop = (nu) => {
+      if (!this.scene) return;
+      this.raf = requestAnimationFrame(loop);
+      // Dertig beelden per seconde is genoeg. Na een pauze (ander tabblad) niet vooruitspringen.
+      if (nu - vorig < 30) return;
+      const dt = Math.min(0.1, vorig ? (nu - vorig) / 1000 : 0.033);
+      vorig = nu;
+      this.beeld(dt);
+    };
+    this.raf = requestAnimationFrame(loop);
+    return true;
+  }
+
+  stop() {
+    cancelAnimationFrame(this.raf);
+    this.scene = null;
+    this.c.setTransform(1, 0, 0, 1, 0, 0);
+    this.c.clearRect(0, 0, this.doek.width, this.doek.height);
+  }
+
+  beeld(dt) {
+    const c = this.c;
+    this.t += dt;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, this.doek.width, this.doek.height);
+    if (this.t > this.scene.duur) return this.stop();
+    if (this.spiegel) c.setTransform(-this.dpr, 0, 0, this.dpr, this.doek.width, 0);
+    else c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    c.globalAlpha = 0.92;
+    this.scene.teken(this.t, dt);
+    this.vonkenTeken(dt);
+  }
+
+  // Iets tekenen op een plek, met draaiing en grootte.
+  zet(x, y, wat, { hoek = 0, schaal = 1, ...rest } = {}) {
+    const c = this.c;
+    c.save();
+    c.translate(x, y);
+    c.rotate(hoek);
+    c.scale(schaal * this.s, schaal * this.s);
+    if (typeof wat === "string") TEKEN[wat](c, this.t, rest);
+    else wat(c);
+    c.restore();
+  }
+
+  jager(x, y, nr, rol = 0, hoek = 0) {
+    const c = this.c;
+    // De staart van sterrenstof.
+    if (this.om(`staart${nr}`, 0.05)) this.vonk(x - 14 * this.s, y, { n: 1, kleur: ["#9FF3EA", "#FFC27A", "#FFFFFF"], kracht: 14, leven: 0.9, maat: 1.8 });
+    this.zet(x, y, () => {
+      teken3d(c, KOMEETJAGER, rol, 0.22, 0.55);
+      if (Math.cos(rol) > 0.6) {
+        c.scale(this.spiegel ? -1 : 1, 1);
+        c.fillStyle = "#0B3B45";
+        c.font = "700 7px system-ui,sans-serif";
+        c.textAlign = "center";
+        c.fillText(nr, 0, 2.5);
+      }
+    }, { hoek });
+  }
+
+  roest(x, y, hoek = 0) {
+    if (this.om("rook", 0.12)) this.vonk(x - 42 * this.s, y - 2, { n: 1, kleur: ["#5A5048", "#6E6157", "#453E3A"], kracht: 9, leven: 2.2, maat: 5, rook: true });
+    this.zet(x, y, (c) => teken3d(c, ROESTSCHIP, Math.sin(this.t * 0.9) * 0.12, 0.3, 0.45), { hoek });
+  }
+
+  // Waar als er weer `elke` seconden voorbij zijn.
+  om(sleutel, elke) {
+    if (this.t < (this.klok[sleutel] ?? 0)) return false;
+    this.klok[sleutel] = this.t + elke;
+    return true;
+  }
+
+  // Eén keer waar, vanaf tijdstip t.
+  eens(sleutel, t) {
+    if (this.t < t || this.klok[sleutel]) return false;
+    return (this.klok[sleutel] = true);
+  }
+
+  vonk(x, y, { n = 12, kleur = ["#fff"], kracht = 60, leven = 1, maat = 3, rook = false, hoekig = false } = {}) {
+    for (let i = 0; i < n; i++) {
+      const h = Math.random() * 6.28, v = kracht * (0.3 + Math.random());
+      this.vonken.push({ x, y, vx: Math.cos(h) * v, vy: Math.sin(h) * v, t: 0, leven: leven * (0.6 + Math.random() * 0.6), maat: maat * (0.6 + Math.random() * 0.8), kleur: kleur[Math.floor(Math.random() * kleur.length)], rook, hoekig, r: h });
+    }
+  }
+
+  // Een schot: een oranje ruitje met vaste snelheid en een einde (raak of voorbij).
+  schot(x, y, doelX, doelY, kleur = "#FFA63D") {
+    if (!this.schieten) return;
+    const d = Math.hypot(doelX - x, doelY - y) || 1, v = 420 * this.s;
+    this.vonken.push({ x, y, vx: ((doelX - x) / d) * v, vy: ((doelY - y) / d) * v, t: 0, leven: d / v, maat: 4, kleur, schot: true });
+  }
+
+  vonkenTeken(dt) {
+    const c = this.c;
+    for (const v of this.vonken) {
+      v.t += dt;
+      v.x += v.vx * dt;
+      v.y += v.vy * dt;
+      const f = v.t / v.leven;
+      if (f >= 1) continue;
+      c.save();
+      c.translate(v.x, v.y);
+      if (v.schot) {
+        c.rotate(Math.atan2(v.vy, v.vx));
+        veeg(c, v.kleur, "M7 0 L0 -2.6 L-7 0 L0 2.6Z");
+        veeg(c, "#FFF1D0", "M3 0 L0 -1.1 L-3 0 L0 1.1Z");
+      } else {
+        c.globalAlpha = (v.rook ? 0.5 : 0.95) * (1 - f);
+        const r = v.maat * this.s * (v.rook ? 1 + f * 2.2 : 1 - f * 0.4);
+        if (v.hoekig) {
+          c.rotate(v.r + v.t * 5);
+          veeg(c, v.kleur, `M${r} 0 L${-r * 0.7} ${r * 0.8} L${-r * 0.6} ${-r * 0.9}Z`);
+        } else rond(c, v.kleur, 0, 0, r);
+      }
+      c.restore();
+    }
+    this.vonken = this.vonken.filter((v) => v.t < v.leven);
+  }
+}
+
+// Eén bezoeker die oversteekt.
+const oversteek = (duur, teken) => (w) => {
+  const T = duur * (0.85 + Math.random() * 0.35);
+  const y1 = w.H * (0.12 + Math.random() * 0.62), y2 = klem(y1 + (Math.random() - 0.5) * w.H * 0.35, 50, w.H - 60);
+  const hoek = Math.atan2(y2 - y1, w.W) * 0.6;
+  return { duur: T, teken: (t) => teken(w, tussen(-110, w.W + 110, t / T), tussen(y1, y2, t / T), t, hoek) };
+};
+const BOTS = ["#FF8AC8", "#FFD27A", "#7FE0C4", "#8FD3FF", "#C9B8FF", "#FFFFFF"];
+
+const BEZOEKERS = {
+  satelliet: oversteek(27, (w, x, y, t) => w.zet(x, y, "satelliet", { hoek: t * 0.05 - 0.3 })),
+  shuttle: oversteek(13, (w, x, y, t, h) => w.zet(x, y, "shuttle", { hoek: h - 0.05 })),
+  ufo: oversteek(17, (w, x, y, t) => w.zet(x, y + Math.sin(t * 1.4) * 14, "ufo", { hoek: Math.sin(t * 1.4) * 0.1 })),
+  astronaut: oversteek(34, (w, x, y, t) => w.zet(x, y, "astronaut", { hoek: t % 14 > 10 ? 0.15 : Math.sin(t * 0.35) * 0.8, zwaai: t % 14 > 10 })),
+  scooter: oversteek(15, (w, x, y, t) => w.zet(x, y + Math.sin(t * 2.4) * 9, "scooter", { hoek: Math.cos(t * 2.4) * 0.1 })),
+  inktvis: oversteek(26, (w, x, y, t) => w.zet(x, y + Math.sin(t * 0.9) * 16, "inktvis", { hoek: Math.sin(t * 0.7) * 0.12 })),
+  wacht: oversteek(18, (w, x, y, t, h) => w.zet(x, y, "wacht", { hoek: h })),
+  roest: oversteek(26, (w, x, y, t, h) => w.roest(x, y + Math.sin(t) * 3, h)),
+  jagers: oversteek(11, (w, x, y, t) => {
+    const s = w.s;
+    // Driehoek; de derde is altijd net te laat met rollen.
+    [[30, 0, 0], [-22, -36, 0.15], [-34, 38, 0.75]].forEach(([dx, dy, laat], i) => {
+      const r = glad(fase(t, 4 + laat, 5.2 + laat)) * Math.PI * 2;
+      const px = x + dx * s, py = y + dy * s + Math.sin(t * 1.6 - laat * 2) * 8;
+      w.jager(px, py, i + 1, r + Math.sin(t * 1.6 - laat * 2) * 0.3);
+      if (t > 2.4 && t < 4 && w.om(`s${i}`, 0.42 + i * 0.07)) w.schot(px + 14 * s, py + (Math.floor(t * 4) % 2 ? 9 : -9) * s, px + w.W * 0.6, py);
+    });
+  }),
+};
+
+const ONTMOETINGEN = {
+  // De astronaut raakt los van zijn shuttle; de Ruimtewacht pikt hem op.
+  redding: (w) => {
+    const { W, H, s } = w, y = H * (0.25 + Math.random() * 0.3), L = W * 0.45;
+    return {
+      duur: 24,
+      teken: (t) => {
+        const sx = t < 5 ? tussen(-120, L + 80 * s, t / 5) : L + 80 * s + (t - 5) * W * 0.13 + ((t - 5) ** 2) * 8;
+        // Aan de kabel, dan los en traag wegdraaiend, dan in de grijper.
+        const los = [L + Math.min(t - 5, 11) * 5, y + 38 * s + Math.min(t - 5, 11) * 4];
+        const pak = 14.5, wx = t < pak ? tussen(-130, los[0] - 46 * s, glad(fase(t, 8.5, pak))) : los[0] - 46 * s + ((t - pak) ** 2) * W * 0.012;
+        const wy = t < pak ? tussen(H * 0.8, los[1] - 9 * s, glad(fase(t, 8.5, pak))) : los[1] - 9 * s - (t - pak) * 3;
+        if (t < 5) {
+          const ax = sx - 74 * s, ay = y + 38 * s + Math.sin(t * 2) * 4;
+          w.c.strokeStyle = "#FFB25C";
+          w.c.lineWidth = 1.4;
+          w.c.beginPath();
+          w.c.moveTo(sx - 30 * s, y + 4 * s);
+          w.c.quadraticCurveTo(sx - 58 * s, y + 40 * s, ax, ay);
+          w.c.stroke();
+          w.zet(ax, ay, "astronaut", { hoek: Math.sin(t * 1.7) * 0.25, kabel: 0 });
+        } else if (t < pak) w.zet(...los, "astronaut", { hoek: (t - 5) * 0.55 * (1 - fase(t, 13, pak)) + (t > 13 ? 0 : 0), zwaai: t > 11, kabel: 34 });
+        else w.zet(wx + 46 * s, wy + 9 * s, "astronaut", { hoek: 0.1, zwaai: true, kabel: 18 });
+        if (w.eens("knap", 5)) w.vonk(L, y + 24 * s, { n: 7, kleur: ["#FFB25C", "#fff"], kracht: 40, leven: 0.6, maat: 2 });
+        w.zet(sx, y, "shuttle", { hoek: -0.04 });
+        if (t > 8.5) w.zet(wx, wy, "wacht", { grijp: t < pak ? 14 : 6, hoek: t < pak ? -0.08 : 0 });
+      },
+    };
+  },
+  // De Komeetjagers achter de Roestvloot aan; die ontsnapt in zijn eigen rook.
+  achtervolging: (w) => {
+    const { W, H, s } = w, y0 = H * (0.3 + Math.random() * 0.25);
+    const Y = (t) => y0 + Math.sin(t * 0.8) * H * 0.09;
+    return {
+      duur: 17,
+      teken: (t) => {
+        const weg = 10.5;
+        const rx = t < weg ? tussen(-120, W * 0.66, glad(t / weg) * 0.5 + (t / weg) * 0.5) : W * 0.66 + (t - weg) * 30 + ((t - weg) ** 2) * W * 0.09;
+        w.roest(rx, Y(t), Math.cos(t * 0.8) * 0.08);
+        const jagers = [[-150, -6, 0], [-205, -44, 0.2], [-225, 40, 0.7]];
+        jagers.forEach(([dx, dy, laat], i) => {
+          const jt = t - laat;
+          // Ze komen dichterbij, raken de weg kwijt in de rook en draaien om.
+          const af = fase(t, weg + 1 + laat, weg + 5 + laat);
+          const bx = (t < weg ? rx : tussen(rx, W * 0.66, fase(t, weg, weg + 0.4))) + dx * s * tussen(1.5, 0.85, fase(t, 0, 8));
+          const boog = af * Math.PI * 1.15;
+          const x = bx - (af ? (1 - Math.cos(boog)) * W * 0.32 - Math.sin(boog) * 50 : 0);
+          const y = Y(jt) + dy * s - (af ? glad(af) * H * 0.35 * (i === 2 ? -1 : 1) : 0);
+          const rol = Math.sin(jt * 1.6) * 0.5 + (i === 1 ? glad(fase(t, 5, 6.2)) * Math.PI * 2 : 0) + af * 2;
+          w.jager(x, y, i + 1, rol, af > 0.45 ? Math.PI * (i === 2 ? 1 : -1) : 0);
+          if (t > 2 && t < weg && w.om(`j${i}`, 0.55 + i * 0.13)) w.schot(x + 14 * s, y, rx + (Math.random() - 0.5) * 30, Y(t) + (Math.random() - 0.5) * 60 * s);
+        });
+        if (t > 3 && t < weg && w.om("terug", 0.9)) w.schot(rx - 36 * s, Y(t), rx - 260 * s, Y(t) + (Math.random() - 0.5) * 120 * s, "#FF6B5A");
+        if (w.schieten && t > 3 && t < weg && w.om("raak", 1.4)) w.vonk(rx + (Math.random() - 0.5) * 50 * s, Y(t), { n: 9, kleur: ["#FFB25C", "#A8703C", "#FFE9B0"], kracht: 70, leven: 0.7, hoekig: true });
+        if (t > weg - 0.6 && t < weg + 0.9 && w.om("pluim", 0.05)) w.vonk(rx - 40 * s, Y(t), { n: 4, kleur: ["#6E6157", "#8A7B6C", "#4B4440"], kracht: 45, leven: 3.4, maat: 13, rook: true });
+      },
+    };
+  },
+  // Een ufo straalt een satelliet omhoog, schrikt en laat hem los.
+  ontvoering: (w) => {
+    const { W, H, s } = w, y = H * 0.58, X = W * 0.5;
+    return {
+      duur: 19,
+      teken: (t) => {
+        const sx = tussen(-60, X, fase(t, 0, 7)) + Math.max(0, t - 12.6) * W * 0.05;
+        const op = glad(fase(t, 7.5, 11.5)) * (1 - glad(fase(t, 12.4, 14)));
+        const ux = t < 12.6 ? tussen(W + 80, X, glad(fase(t, 3, 7))) : X - ((t - 12.6) ** 2.4) * W * 0.14;
+        const uy = y - 130 * s + Math.sin(t * 1.8) * 5 - (t > 12.6 ? (t - 12.6) * 60 : 0);
+        w.zet(sx, y - op * 62 * s, "satelliet", { hoek: Math.sin(t * 3) * 0.25 * op + (t > 12.4 ? Math.sin((t - 12.4) * 5) * 0.5 * Math.exp(-(t - 12.4) * 0.6) : 0) });
+        const schrik = t > 11.8 && t < 12.9;
+        w.zet(ux + (schrik ? Math.sin(t * 60) * 3 : 0), uy, "ufo", { straal: t > 7 && t < 12.2 ? 150 * fase(t, 7, 7.6) : 0, hoek: t > 12.6 ? -0.25 : 0 });
+        if (schrik) {
+          w.c.fillStyle = "#FFD27A";
+          w.c.font = `700 ${24 * s}px system-ui,sans-serif`;
+          w.c.textAlign = "center";
+          w.c.fillText("!", ux, uy - 24 * s);
+        }
+      },
+    };
+  },
+  // Een alien en een astronaut komen elkaar tegen en zwaaien.
+  zwaaien: (w) => {
+    const { W, H, s } = w, y = H * (0.3 + Math.random() * 0.35), X = W * 0.5;
+    return {
+      duur: 21,
+      teken: (t) => {
+        const stil = t > 7 && t < 12;
+        const ax = t < 7 ? tussen(-60, X - 34 * s, glad(fase(t, 0, 7))) : X - 34 * s + Math.max(0, t - 12) ** 1.7 * W * 0.02;
+        const zx = t < 7 ? tussen(W + 70, X + 40 * s, glad(fase(t, 1.5, 7))) : X + 40 * s - Math.max(0, t - 12) ** 2 * W * 0.02;
+        w.zet(ax, y + 14 * s + Math.sin(t) * 4 + Math.max(0, t - 12) * 7, "astronaut", { zwaai: stil, hoek: stil ? 0 : Math.sin(t * 0.8) * 0.3, kabel: 26 });
+        w.zet(zx, y - Math.max(0, t - 12) * 5 + Math.sin(t * 2) * 4, (c) => {
+          c.scale(-1, 1);
+          TEKEN.scooter(c, t, { zwaai: stil });
+        });
+        if (stil && t > 8 && w.om("hart", 0.9)) w.vonk(X, y - 26 * s, { n: 3, kleur: BOTS, kracht: 22, leven: 1.2, maat: 2.4 });
+      },
+    };
+  },
+  // Een Komeetjager schiet een vallende ster in gekleurde stukjes.
+  vuurwerk: (w) => {
+    const { W, H, s } = w, y = H * 0.55, raak = 4.6, rx = W * 0.64, ry = H * 0.34;
+    return {
+      duur: 11,
+      schieten: true,
+      teken: (t) => {
+        const x = tussen(-80, W * 0.36, glad(fase(t, 0, raak))) + Math.max(0, t - raak - 0.6) ** 2 * W * 0.05;
+        const r = glad(fase(t, 5.6, 7)) * Math.PI * 4;
+        const hoek = Math.atan2(ry - y, rx - W * 0.36) * fase(t, 2.6, 3.8) * (1 - fase(t, 5, 5.8));
+        w.jager(x, y + Math.sin(t * 1.5) * 5, 3, r, hoek);
+        const f = fase(t, raak - 1.3, raak);
+        if (f > 0 && t < raak) {
+          const px = tussen(W * 1.05, rx, f), py = tussen(-20, ry, f), g = w.c.createLinearGradient(px, py, px + 90 * s, py - 80 * s);
+          g.addColorStop(0, "#fff");
+          g.addColorStop(1, "rgba(190,225,255,0)");
+          streep(w.c, g, 2.4, [px, py], [px + 90 * s, py - 80 * s]);
+        }
+        // Drie schoten die precies op tijd aankomen.
+        const reis = Math.hypot(rx - W * 0.36, ry - y) / (420 * s);
+        [0.3, 0.15, 0].forEach((v, i) => w.eens(`s${i}`, raak - reis - v) && w.schot(x + 14 * s, y, rx - (2 - i) * 14, ry - (2 - i) * 10));
+        if (w.eens("knal", raak)) {
+          w.vonk(rx, ry, { n: 46, kleur: BOTS, kracht: 95, leven: 2.2, maat: 5, hoekig: true });
+          w.vonk(rx, ry, { n: 24, kleur: BOTS, kracht: 45, leven: 1.6, maat: 2.2 });
+        }
+      },
+    };
+  },
+};
+const TAFEREEL = { ...BEZOEKERS, ...ONTMOETINGEN };
+const SCHIETGRAAG = ["vuurwerk"];
+
 const STIJL = `
 :host{display:block;height:100%;--nacht:#050A18;--paneel:#0A1229;--rand:#18264A;--tekst:#E6EEFF;--zacht:#9DB3DA;--ijs:#8FD3FF;--goud:#FFD27A}
 *{box-sizing:border-box}
@@ -449,7 +1007,9 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 @media (min-width:900px){.kop{flex-wrap:nowrap}.tabs{flex:0 1 auto;min-width:0}.titel,.kop label,.kop .knop{flex:0 0 auto}.ruimte{flex:1 1 0}}
 @media (max-width:1250px){.app{padding:12px 14px 14px}.kop{gap:10px 12px}.titel .sub,.kop .lbl{display:none}.titel h1{font-size:19px}.tab{padding:0 11px}.lavel{flex-basis:170px}.la{padding:12px}.knop{padding:0 13px}}
 @media (prefers-reduced-motion:reduce){.rm .laag,.rm .wolk,.rm .vallend,.rm .tw,.rm .armen,.rm .route,.rm .lichaam *{animation:none!important}}
-.scroller{position:absolute;inset:0;overflow:auto;outline:none;touch-action:none}
+.scroller{position:absolute;inset:0;overflow:auto;outline:none;touch-action:none;cursor:grab}
+.scroller:active{cursor:grabbing}
+.gezoomd .scroller{overflow:hidden}
 .omhulsel{position:relative}
 .podium{position:absolute;left:0;top:0;touch-action:none;transform-origin:0 0}
 .sbnaam{position:absolute;left:24px;top:18px;font-size:32px;letter-spacing:10px;color:rgba(214,228,255,.28);pointer-events:none;text-transform:uppercase}
@@ -503,11 +1063,6 @@ svg{overflow:visible}
 @keyframes wervel{to{stroke-dashoffset:-48}}
 .anim-ei .zwart_gat .wervel{animation:wervel 2.2s linear infinite}
 .bezoekers{position:absolute;inset:0;overflow:hidden}
-.bezoeker{position:absolute;left:0;top:0;opacity:.85;will-change:transform}
-@keyframes knipper{0%,60%,100%{opacity:1}30%{opacity:.15}}
-.knipper{animation:knipper 1.2s steps(2) infinite}
-.vlam{animation:flakker .3s ease-in-out infinite}
-.straal-ufo{animation:flakker 1.4s ease-in-out infinite}
 .zoeker{position:relative;flex:1;min-width:160px}
 .zoeker input{width:100%}
 .treffers{position:absolute;left:0;right:0;top:100%;z-index:5;margin-top:4px;border-radius:10px;background:#0F1A38;border:1px solid #2B3F73;max-height:260px;overflow:auto;display:none}
@@ -878,36 +1433,43 @@ class TrinitySterrenhemel extends HTMLElement {
     }, wacht);
   }
 
+  get _stilstand() {
+    return !!this.w.rm && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  }
+
   _bezoeker(soort) {
-    if (!this.isConnected || !this.w.bezoekers || document.visibilityState !== "visible") return;
-    if (this.w.rm && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (!this.isConnected || !this.w.bezoekers || this._stilstand || document.visibilityState !== "visible") return;
+    if (this.s.logboek || this._verkeer?.bezig) return;
+    if (!soort) {
+      const uit = this.w.ontmoetingen && Math.random() < 1 / 12 ? this._ontmoetingen() : Object.keys(BEZOEKERS);
+      const keus = uit.filter((n) => n !== this._laatsteBezoeker);
+      soort = keus[Math.floor(Math.random() * keus.length)];
+    }
+    this._laatsteBezoeker = soort;
+    this._vliegen(soort);
+  }
+
+  _ontmoetingen() {
+    return Object.keys(ONTMOETINGEN).filter((n) => this.w.schieten || !SCHIETGRAAG.includes(n));
+  }
+
+  _vliegen(soort) {
     const vak = this.shadowRoot.querySelector(".bezoekers");
-    if (!vak || !vak.clientWidth) return;
-    soort = soort || ["satelliet", "shuttle", "ufo"][Math.floor(Math.random() * 3)];
-    const el = document.createElement("div");
-    el.className = `bezoeker ${soort}`;
-    el.innerHTML = BEZOEKER_SVG[soort];
-    vak.appendChild(el);
-    const W = vak.clientWidth, H = vak.clientHeight;
-    const vanLinks = Math.random() < 0.5;
-    const y1 = H * (0.08 + Math.random() * 0.7), y2 = Math.max(10, Math.min(H - 40, y1 + (Math.random() - 0.5) * H * 0.5));
-    const x1 = vanLinks ? -90 : W + 90, x2 = vanLinks ? W + 90 : -90;
-    const kant = vanLinks ? 1 : -1;
-    const duur = { satelliet: 26000, shuttle: 11000, ufo: 17000 }[soort] * (0.8 + Math.random() * 0.5);
-    const hoek = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
-    const stappen = 8;
-    const frames = Array.from({ length: stappen + 1 }, (_, i) => {
-      const f = i / stappen;
-      const x = x1 + (x2 - x1) * f;
-      let y = y1 + (y2 - y1) * f;
-      let draai = soort === "shuttle" ? (vanLinks ? hoek : hoek - 180) * 0.6 : 0;
-      if (soort === "ufo") y += Math.sin(f * Math.PI * 5) * 14;
-      if (soort === "satelliet") draai = f * 40 * kant;
-      return { transform: `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) rotate(${draai.toFixed(1)}deg) scaleX(${kant})` };
-    });
-    const anim = el.animate(frames, { duration: duur, easing: "linear" });
-    anim.onfinish = () => el.remove();
-    anim.oncancel = () => el.remove();
+    if (this._verkeer?.vak !== vak) this._verkeer = new Ruimteverkeer(vak);
+    return this._verkeer.begin(soort, !!this.w.schieten);
+  }
+
+  // De knop in het tandwiel: steeds een andere, tot je alles gezien hebt. Om en om een bezoeker en een ontmoeting.
+  _laatZien() {
+    if (this._stilstand) return this._melding('Dit apparaat vraagt om minder beweging. Zet "Volg minder beweging" uit om bezoekers te zien.', true);
+    if (!this._tezien?.length) {
+      const hussel = (l) => l.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      const o = hussel(this._ontmoetingen()), b = hussel(Object.keys(BEZOEKERS));
+      this._tezien = [];
+      while (o.length || b.length) this._tezien.push(...o.splice(0, 1), ...b.splice(0, 1));
+    }
+    if (this._tel) this._velWeg();
+    this._vliegen(this._tezien.shift());
   }
 
   _koppel() {
@@ -927,6 +1489,7 @@ class TrinitySterrenhemel extends HTMLElement {
       if (wat) this._nieuw(wat, this._punt(e));
     });
     hemel.addEventListener("pointerdown", (e) => this._omlaag(e));
+    hemel.addEventListener("wheel", (e) => this._wiel(e), { passive: false });
     r.querySelectorAll(".greep").forEach((g) => g.addEventListener("pointerdown", (e) => this._greep(e)));
     // Typen op een telefoon: het venster helemaal open, anders zit het toetsenbord ervoor.
     r.querySelector(".zij").addEventListener("focusin", (e) => {
@@ -954,6 +1517,7 @@ class TrinitySterrenhemel extends HTMLElement {
   disconnectedCallback() {
     clearInterval(this._logTimer);
     clearTimeout(this._bezoekTimer);
+    this._verkeer?.stop();
     this._waarnemer?.disconnect();
     window.removeEventListener("pointermove", this._beweegFn);
     window.removeEventListener("pointerup", this._omhoogFn);
@@ -994,14 +1558,15 @@ class TrinitySterrenhemel extends HTMLElement {
     const past = Math.min(1, (scroller.clientWidth - 4) / W, (scroller.clientHeight - 4) / H);
     const z = this._eigenZoom || Math.max(tel ? 0.7 : 0.6, past);
     this._zoom = z;
-    this._rand = tel ? [200, 400] : [0, 0];
+    // Zelf gezoomd op een groot scherm: ruim baan om te schuiven, zonder schuifbalken.
+    this._rand = tel ? [200, 400] : this._eigenZoom ? [1500, 1000] : [0, 0];
+    this.shadowRoot.querySelector(".hemel").classList.toggle("gezoomd", !!this._eigenZoom);
     podium.style.transform = z !== 1 ? `scale(${z})` : "";
     podium.style.left = this._rand[0] + "px";
     podium.style.top = this._rand[1] + "px";
     const omhulsel = this.shadowRoot.querySelector(".omhulsel");
     omhulsel.style.width = Math.ceil(W * z) + 2 * this._rand[0] + "px";
     omhulsel.style.height = Math.ceil(H * z) + 2 * this._rand[1] + "px";
-    this.shadowRoot.querySelector(".hemel").classList.toggle("gezoomd", !!this._eigenZoom);
     if (tel && this._beginbeeld) {
       // Beginnen bij de zon, links in beeld.
       this._beginbeeld = false;
@@ -1286,9 +1851,29 @@ class TrinitySterrenhemel extends HTMLElement {
       const l = this._huidig.lichamen[lichaam.dataset.id];
       const p = this._punt(e);
       this._sleep = { id: lichaam.dataset.id, dx: p.x - l.x, dy: p.y - l.y, cx: e.clientX, cy: e.clientY, marge: e.pointerType === "touch" ? 9 : 4, bewogen: false, el: lichaam };
-    } else if (e.pointerType === "touch") {
+    } else if (e.pointerType === "touch" || ((e.button === 0 || e.button === 1) && !this._opSchuifbalk(e, scroller))) {
+      if (e.button === 1) e.preventDefault();
       this._schuif = { x: e.clientX, y: e.clientY, l: scroller.scrollLeft, t: scroller.scrollTop };
     }
+  }
+
+  _opSchuifbalk(e, sc) {
+    const vak = sc.getBoundingClientRect();
+    return e.clientX > vak.left + sc.clientWidth || e.clientY > vak.top + sc.clientHeight;
+  }
+
+  // Zoomen met het muiswiel of een knijpbeweging op het touchpad; het punt onder de muis blijft staan.
+  _wiel(e) {
+    e.preventDefault();
+    if (this._sleep || this._schuif || this.s.verbind) return;
+    const sc = this.shadowRoot.querySelector(".scroller"), vak = sc.getBoundingClientRect();
+    const mx = e.clientX - vak.left, my = e.clientY - vak.top;
+    const px = (sc.scrollLeft + mx - this._rand[0]) / this._zoom, py = (sc.scrollTop + my - this._rand[1]) / this._zoom;
+    const d = klem(e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1), -150, 150);
+    this._eigenZoom = klem(this._zoom * Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0016)), 0.2, 2);
+    this._pas();
+    sc.scrollLeft = px * this._zoom + this._rand[0] - mx;
+    sc.scrollTop = py * this._zoom + this._rand[1] - my;
   }
 
   _knijpBegin() {
@@ -1520,7 +2105,10 @@ class TrinitySterrenhemel extends HTMLElement {
       ${this._schakel("vallend", "Vallende sterren", "Ongeveer eens per minuut schiet er een ster langs.")}
       ${this._schakel("twinkel", "Twinkelende sterren", "Losse sterren twinkelen zachtjes.")}
       ${this._schakel("draai", "Draaiende Trinity", "Het sterrenstelsel van Trinity draait in de verte.")}
-      ${this._schakel("bezoekers", "Bezoekers", "Af en toe vliegt er een satelliet, spaceshuttle of ufo langs.")}
+      ${this._schakel("bezoekers", "Bezoekers", "Af en toe komt er iets langs: een astronaut, een alien, de Komeetjagers, de Ruimtewacht…")}
+      ${this._schakel("ontmoetingen", "Ontmoetingen", "Heel soms beleven de bezoekers iets met elkaar.")}
+      ${this._schakel("schieten", "Schieten", "De Komeetjagers en de Roestvloot mogen schieten.")}
+      <div class="rij"><button class="knop" data-actie="laat-zien">Laat er een zien</button></div>
       <div class="klein" style="color:#C9B8FF;font-weight:600">Hemellichamen</div>
       ${this._schakel("gas", "Bewegende keuzenevels", "Het gas schuift langzaam en de kern gloeit.")}
       ${this._schakel("planeten", "Draaiende planeten", "Wolken schuiven, maantjes draaien rond, ringen kantelen.")}
@@ -1960,7 +2548,7 @@ class TrinitySterrenhemel extends HTMLElement {
       return this._weergaveBewaar();
     }
     if (t.dataset.alles) {
-      for (const k of ["drift", "adem", "vallend", "twinkel", "draai", "route", "bezoekers", "planeten", "fonkel", "einde", "gas"]) this.w[k] = t.dataset.alles === "1";
+      for (const k of ["drift", "adem", "vallend", "twinkel", "draai", "route", "bezoekers", "ontmoetingen", "planeten", "fonkel", "einde", "gas"]) this.w[k] = t.dataset.alles === "1";
       return this._weergaveBewaar();
     }
     switch (t.dataset.actie) {
@@ -1977,6 +2565,9 @@ class TrinitySterrenhemel extends HTMLElement {
         this._lijst(open);
         break;
       }
+      case "laat-zien":
+        this._laatZien();
+        break;
       case "passend":
         this._passend();
         break;
