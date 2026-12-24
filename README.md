@@ -88,8 +88,8 @@ In de zijbalk staat **Begroetingen** (alleen voor beheerders). Daar pas je de st
   Welke speakers bij alle speakers horen, vink je aan bij het tandwiel. Eindigt de route op meer plekken, dan spreekt
   Trinity overal tegelijk, op elke speaker één keer. Speelt er op één speaker muziek, dan vervalt alleen die. Alle
   speakers zeggen dezelfde zin; de wandtablet maakt zijn eigen zin, laat de visual zien en kan luisteren.
-- **Eigen sterren en planeten**: onder **Eigen** maak je een nieuwe ster of planeet. Een eigen planeet haalt
-  entiteiten uit Home Assistant, elk onder een kort woord (`{{ wasmachine.status }}`). In een ster voeg je de stand
+- **Eigen sterren en planeten**: zet er een planeet bij en kies rechts bovenaan **Eigen entiteiten**, of zet er een
+  lege ster bij. Zo'n planeet haalt entiteiten uit Home Assistant, elk onder een kort woord (`{{ wasmachine.status }}`). In een ster voeg je de stand
   van een entiteit in (`{{ waarde('sensor.buiten') }}`) en zet je een voorwaarde ("alleen als … is / is niet /
   hoger dan / lager dan …"). **Bewaar als eigen** zet hem in de lijst, voor elk moment.
 - Elke ster en planeet heeft een vorm en kleur (fonkelster, stralende ster, pulsar, komeet, sterrenhoop; banden,
