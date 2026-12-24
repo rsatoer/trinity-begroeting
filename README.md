@@ -133,6 +133,21 @@ Met de **+** naast de tabbladen maak je een eigen moment: een naam, tijden, dage
 Je kiest of het één keer per dag per persoon mag of elke keer. Weer bereikbaar worden na een storing telt niet als
 verandering. Zijn er meer mensen thuis, dan is het één mededeling voor hen samen.
 
+### Verwacht bezoek
+
+Komt er iemand als jullie er niet zijn, bijvoorbeeld om de hond uit te laten? In de tab **Bezoek** laat je een
+persoonlijke boodschap achter. Trinity begroet die persoon als alles klopt:
+
+1. het is binnen de dag, vaste dagen of periode, en de tijd die je opgeeft;
+2. niemand van de personen met een telefoon is thuis;
+3. er gaat een deur open (dat geeft vijf minuten de tijd);
+4. het alarm gaat uit met de gastencode;
+5. er is beweging bij een van de aangevinkte sensoren.
+
+De volgorde van 4 en 5 maakt niet uit. Zonder verwacht bezoek krijgt de gastencode de gewone groet voor een gast. Je kunt
+meer boodschappen opgeven (die wisselen af), kiezen waar Trinity spreekt en een melding op je telefoon krijgen. Staat het
+alarm niet aan, dan is er geen code en dus geen begroeting; het logboek laat dat zien.
+
 ### Volume van een speaker
 
 - **Zon (begin)**: het volume tijdens de begroeting.

@@ -34,6 +34,8 @@ class Opslag:
         self.data.setdefault("weergave", {})
         self.data.setdefault("eigen", [])
         self.data.setdefault("momenten", {})
+        self.data.setdefault("bezoeken", {})
+        self.data.setdefault("bezoek_instellingen", {})
         # Eenmalig: oude supernova's waren een uiterlijk, geen 'alle speakers'.
         if not self.data.get("eindes_bijgewerkt"):
             for sb in self.data["sterrenbeelden"].values():
@@ -143,6 +145,15 @@ class Opslag:
     async def zet_alle_speakers(self, speakers: list[str]) -> None:
         self.data["alle_speakers"] = speakers
         await self.bewaar()
+
+    @property
+    def bezoeken(self) -> dict[str, dict[str, Any]]:
+        return self.data["bezoeken"]
+
+    @property
+    def bezoek_instellingen(self) -> dict[str, Any]:
+        """code: de naam van de gastencode, pir: de bewegingssensoren (None = zoals bij de rest), telefoon."""
+        return self.data["bezoek_instellingen"]
 
     async def zet_eigen(self, eigen: list[dict[str, Any]]) -> None:
         """De eigen sterren en planeten in de lijst links in het paneel."""

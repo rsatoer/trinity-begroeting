@@ -26,6 +26,7 @@ GROETEN = ((12, "Goedemorgen"), (18, "Goedemiddag"), (24, "Goedenavond"))
 PLEK = {
     "opstaan": ("die net is opgestaan", "die net zijn opgestaan"),
     "thuis": ("die net thuiskomt", "die net thuiskomen"),
+    "bezoek": ("die op bezoek komt en net binnenkomt", "die op bezoek komen en net binnenkomen"),
     "bed": ("die naar bed gaat", "die naar bed gaan"),
 }
 
