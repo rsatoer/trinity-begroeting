@@ -535,13 +535,17 @@ class Keuzes:
     kans: Callable[[], float] = field(default=random.random)
 
 
-def _dag_nummer(tekst: str) -> int | None:
-    tekst = tekst.strip().lower()[:2]
-    if tekst in DAGEN:
-        return DAGEN.index(tekst)
-    if tekst.isdigit():
-        return int(tekst) % 7
-    return None
+DAGEN_EN = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def _dag_nummer(woord: str) -> int | None:
+    """Een dag, in het Nederlands of Engels: za, zaterdag, sat of saturday."""
+    kort = woord.strip().lower()
+    if kort[:3] in DAGEN_EN:
+        return DAGEN_EN.index(kort[:3])
+    if kort[:2] in DAGEN:
+        return DAGEN.index(kort[:2])
+    return int(kort) % 7 if kort.isdigit() else None
 
 
 def _past(keuze: str, als: str, k: Keuzes) -> bool:
@@ -552,7 +556,7 @@ def _past(keuze: str, als: str, k: Keuzes) -> bool:
         return k.dag in {_dag_nummer(w) for w in waarden}
     if keuze == "herkomst":
         if k.herkomst is None:
-            return "geen" in waarden
+            return "geen" in waarden or "none" in waarden
         labels = {f"label:{label.strip().lower()}" for label in k.labels}
         return k.herkomst.strip().lower() in waarden or bool(labels & set(waarden))
     if keuze == "kans":

@@ -354,6 +354,8 @@ const klem = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const fase = (t, a, b) => klem((t - a) / (b - a));
 const glad = (x) => x * x * (3 - 2 * x);
 const tussen = (a, b, f) => a + (b - a) * f;
+// Een hoek tussen -180 en 180 graden: zo komt iets dat tolde langs de kortste weg weer recht.
+const rechtom = (h) => Math.atan2(Math.sin(h), Math.cos(h));
 
 // ---- hoekige schepen: een paar vlakken, echt in 3D gedraaid, elk vlak een eigen tint
 function lichaam3d() {
@@ -729,6 +731,8 @@ class Ruimteverkeer {
     this.traag = {};
     this.duwen = new Map();
     this.geraakt = new Set();
+    this.schud = [0, 0];
+    this.maxVonken = Infinity;
     this.scene = maak(this);
     if (!this.scene) return false;
     let vorig = 0;
@@ -768,7 +772,7 @@ class Ruimteverkeer {
     for (const c of this.doeken) {
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.clearRect(0, 0, c.canvas.width, c.canvas.height);
-      c.setTransform(this.spiegel ? -q : q, 0, 0, q, this.dpr * (k.x + (this.ox + (this.spiegel ? this.W : 0)) * k.z), this.dpr * (k.y + this.oy * k.z));
+      c.setTransform(this.spiegel ? -q : q, 0, 0, q, this.dpr * (k.x + this.schud[0] + (this.ox + (this.spiegel ? this.W : 0)) * k.z), this.dpr * (k.y + this.schud[1] + this.oy * k.z));
       c.globalAlpha = alfa;
     }
     this.scene.teken(this.t, dt);
@@ -849,7 +853,8 @@ class Ruimteverkeer {
     const c = this.c;
     if (wat === "astronaut") {
       // Overgangen tussen kantelen, zwaaien en nood altijd vloeiend.
-      hoek = this.zacht("a-hoek", hoek);
+      const was = this.traag["a-hoek"];
+      hoek = this.zacht("a-hoek", was == null ? hoek : was + rechtom(hoek - was));
       rest.zwaai = this.zacht("a-zwaai", rest.zwaai ? 1 : 0);
       rest.nood = this.zacht("a-nood", rest.nood ? 1 : 0);
     }
@@ -859,7 +864,7 @@ class Ruimteverkeer {
     c.translate(x, y);
     c.rotate(hoek);
     c.scale(schaal * this.s * kant, schaal * this.s);
-    if (typeof wat === "string") TEKEN[wat](c, this.t, rest);
+    if (typeof wat === "string") TEKEN[wat](c, rest.t ?? this.t, rest);
     else wat(c);
     c.restore();
   }
@@ -901,6 +906,7 @@ class Ruimteverkeer {
 
   // Een woordje dat opstijgt en vervaagt.
   tekst(tekst, x, y, maat, kleur) {
+    tekst = V(tekst);
     this.vonken.push({ x, y, vx: 0, vy: -20, t: 0, leven: 1.4, tekst, maat: maat * this.s, kleur });
   }
 
@@ -932,6 +938,7 @@ class Ruimteverkeer {
   }
 
   vonk(x, y, { n = 12, kleur = ["#fff"], kracht = 60, leven = 1, maat = 3, rook = false, hoekig = false } = {}) {
+    if (this.vonken.length > this.maxVonken) return;
     for (let i = 0; i < n; i++) {
       const h = Math.random() * 6.28, v = kracht * this.s * (0.3 + Math.random());
       this.vonken.push({ x, y, vx: Math.cos(h) * v, vy: Math.sin(h) * v, t: 0, leven: leven * (0.6 + Math.random() * 0.6), maat: maat * (0.6 + Math.random() * 0.8), kleur: kleur[Math.floor(Math.random() * kleur.length)], rook, hoekig, r: h });
@@ -948,9 +955,11 @@ class Ruimteverkeer {
   vonkenTeken(dt) {
     const c = this.c;
     for (const v of this.vonken) {
-      v.t += dt;
-      v.x += v.vx * dt;
-      v.y += v.vy * dt;
+      if (!v.vast) {
+        v.t += dt;
+        v.x += v.vx * dt;
+        v.y += v.vy * dt;
+      }
       const f = v.t / v.leven;
       if (f >= 1) continue;
       c.save();
@@ -1297,9 +1306,9 @@ const EASTEREGG = {
         const h = hoekOp(t);
         w.jager(cx + Math.cos(h) * R, cy + Math.sin(h) * R, 3, t * 1.5, h);
         const boven = cy - R * 2.15;
-        if (t < 2.4) w.letters("STERRENVEGER", cx, cy + 4 + R * 0.55, 17 * s, "#FFD27A", Math.floor(t * 4) % 4 !== 3);
+        if (t < 2.4) w.letters(V("STERRENVEGER"), cx, cy + 4 + R * 0.55, 17 * s, "#FFD27A", Math.floor(t * 4) % 4 !== 3);
         w.letters(String(punten).padStart(5, "0"), cx, Math.max(24, boven), 14 * s, "#8FD3FF", true);
-        if (t > eind) w.letters("SCHOONGEVEEGD!", cx, cy + 4 + R * 0.55, 15 * s, "#7FE0C4", Math.floor(t * 4) % 4 !== 3);
+        if (t > eind) w.letters(V("SCHOONGEVEEGD!"), cx, cy + 4 + R * 0.55, 15 * s, "#7FE0C4", Math.floor(t * 4) % 4 !== 3);
         c.globalAlpha = 0.92;
       },
     };
@@ -1426,6 +1435,24 @@ const duizel = (w, x, y, t) => {
 };
 // Uitkomst van een klap: hard schudden dat uitdooft.
 const naschok = (t, t0, kracht, snel = 22) => (t < t0 ? 0 : Math.sin((t - t0) * snel) * kracht * Math.exp(-(t - t0) * 2.2));
+
+// Gouden stralen vanuit Trinity over de hele hemel; een paar lagen over elkaar geeft zachte randen.
+function goudstralen(w, T, t, gloed) {
+  const a = w.c, R = Math.hypot(w.W, w.H), g = a.createRadialGradient(T.x, T.y, 20, T.x, T.y, R * 0.85);
+  g.addColorStop(0, `rgba(255,205,100,${0.13 * gloed})`);
+  g.addColorStop(1, "rgba(255,205,100,0)");
+  a.fillStyle = g;
+  for (let i = 0; i < 14; i++) {
+    const h = (i / 14) * Math.PI * 2 + t * 0.06, b = 0.06 + 0.03 * Math.sin(t * 0.9 + i * 2.1);
+    for (const q of [1, 0.7, 0.4]) {
+      a.beginPath();
+      a.moveTo(T.x, T.y);
+      a.lineTo(T.x + Math.cos(h - b * q) * R, T.y + Math.sin(h - b * q) * R);
+      a.lineTo(T.x + Math.cos(h + b * q) * R, T.y + Math.sin(h + b * q) * R);
+      a.fill();
+    }
+  }
+}
 
 // Elk avontuur: naam, wat er in beeld moet staan, en `maak`, die niets teruggeeft als dat er niet is.
 const AVONTUREN = {
@@ -2109,7 +2136,7 @@ const AVONTUREN = {
     },
   },
   trinity: {
-    naam: "Trinity is god",
+    naam: "Vrede: iedereen aanbidt haar",
     nodig: "",
     zeldzaam: true,
     // Trinity staat vast in de hoek van het scherm, dus dit tafereel ook.
@@ -2131,23 +2158,7 @@ const AVONTUREN = {
           const gloed = glad(fase(t, 0, 3)) * (1 - glad(fase(t, 23, 27))), c = w.c;
           w.eigen(w.trinityEl, `brightness(${1 + gloed * 1.3}) sepia(${gloed * 0.6}) saturate(${1 + gloed})`);
           // Gouden stralen achter het sterrenbeeld, en een gloed om haar heen.
-          w.achter(() => {
-            const a = w.c, R = Math.hypot(W, H);
-            for (let i = 0; i < 14; i++) {
-              const h = (i / 14) * Math.PI * 2 + t * 0.06, b = 0.06 + 0.03 * Math.sin(t * 0.9 + i * 2.1), g = a.createRadialGradient(T.x, T.y, 20, T.x, T.y, R * 0.85);
-              g.addColorStop(0, `rgba(255,205,100,${0.13 * gloed})`);
-              g.addColorStop(1, "rgba(255,205,100,0)");
-              a.fillStyle = g;
-              // Een paar lagen over elkaar geeft zachte randen.
-              for (const q of [1, 0.7, 0.4]) {
-                a.beginPath();
-                a.moveTo(T.x, T.y);
-                a.lineTo(...naar(h - b * q, R));
-                a.lineTo(...naar(h + b * q, R));
-                a.fill();
-              }
-            }
-          });
+          w.achter(() => goudstralen(w, T, t, gloed));
           const g = c.createRadialGradient(T.x, T.y, 4, T.x, T.y, 120);
           g.addColorStop(0, `rgba(255,240,200,${0.5 * gloed})`);
           g.addColorStop(1, "rgba(255,210,120,0)");
@@ -2189,6 +2200,712 @@ const AVONTUREN = {
     },
   },
 };
+// ---- Trinity is god, met een oorlog vooraf. Zes aanleidingen, één motor: ruzie, escalatie, chaos, stilte,
+// een gouden golf die alles herstelt, en de aanbidding. Het beeld flitst nergens snel, voor wie daar niet tegen kan.
+
+TEKEN.kanon = (c, t, a = {}) => {
+  c.save();
+  c.translate(0, -5);
+  c.rotate(a.richt ?? -0.8);
+  veeg(c, "#8C98B2", "M-4 -4 L15 -3 L15 3 L-4 4Z");
+  veeg(c, "#C9D2E3", "M12 -4 L18 -4 L18 4 L12 4Z");
+  c.restore();
+  veeg(c, "#5B6785", "M-9 3 Q-8 -8 0 -8 Q8 -8 9 3Z");
+  rond(c, "#FF5A6A", 0, -3, 2);
+};
+TEKEN.wittevlag = (c, t) => {
+  const g = Math.sin(t * 6) * 2;
+  streep(c, "#C98D1B", 1.6, [0, 6], [0, -20]);
+  veeg(c, "#FFFFFF", `M0 -20 Q7 ${-23 + g} 16 ${-20 + g} L16 ${-10 + g} Q7 ${-13 + g} 0 -10Z`);
+};
+TEKEN.robot = (c, t, a = {}) => {
+  TEKEN.satelliet(c, t);
+  const b = a.boos || 0;
+  if (b < 0.05) return;
+  // Een rood oog en twee tangen: de satelliet doet niet meer wat hij moet.
+  rond(c, `rgba(255,70,80,${0.25 * b})`, 0, 0, 15);
+  rond(c, "#2A0A12", 0, 0, 5 * b);
+  rond(c, "#FF4B5A", Math.sin(t * 2.2) * 1.8, 0, 2.6 * b);
+  for (const k of [-1, 1]) streep(c, "#C9D2E3", 1.8, [k * 4, 7], [k * (8 + Math.sin(t * 7) * 2), 14 * b + 2], [k * 4, 17 * b + 2]);
+};
+
+const OORLOGKREET = ["AANVAL!", "VUUR!", "HELP!", "WIE SCHOOT ER?", "MIJN SCHIP!", "NIET OP MIJ!", "VERKEERDE PLANEET!", "MAMA!", "NOG EEN KEER!", "WEGWEZEN!"];
+// Wanneer de oorlog begint, alles bevriest, Trinity herstelt, iedereen bij haar is, en het uit is.
+const OT = { stil: 30, golf: 34, kring: 43, blij: 52.5, weg: 56.5, eind: 62 };
+
+const vert = (x) => V(x);
+function oorlog(w, V) {
+  const { W, H, s } = w, T = w.trinity;
+  if (!T) return null;
+  const klein = W < 560, hoogstens = klein ? 8 : 16;
+  w.maxVonken = klein ? 200 : 480;
+  const lijven = w.lichamen.map((p) => ({ p, schade: 0, schok: 0, kanon: 0, richt: -1.2, klaar: 6 + Math.random() * 4, uit: 9 + Math.random() * 18, heel: null, trek: [0, 0] }));
+  const O = {
+    w, W, H, s, T, klein, lijven, t: 0, dt: 0,
+    planeten: lijven.filter((l) => l.p.soort === "planeet"),
+    gat: lijven.find((l) => l.p.soort === "satelliet" && l.p.vorm !== "supernova"),
+    nova: lijven.find((l) => l.p.soort === "satelliet" && l.p.vorm === "supernova"),
+    schepen: [], kogels: [], id: 0, prooi: null, snel: 1,
+    // Een plek op het scherm van een hemellichaam, ook als je intussen zoomt.
+    plek: (l) => [l.p.sx + l.trek[0], l.p.sy + l.trek[1]],
+    zoom: () => w.camera().z,
+    midden: [W * 0.5, H * 0.38],
+  };
+  const boos = (a) => ["scooter", "alien"].includes(a.wat) || a.wat === "robot";
+  O.erbij = (wat, extra = {}) => {
+    const k = zijkant(), a = {
+      id: `s${O.id++}`, wat, x: k > 0 ? W + 50 : -50, y: H * (0.08 + Math.random() * 0.6), vx: -k * 90, vy: 0,
+      boos: wat === "scooter" ? 1 : 0, tol: 0, brand: 0, klaar: Math.random() * 1.5, doel: null, tot: 0, rol: 0, heel: null, slot: null, ...extra,
+    };
+    O.schepen.push(a);
+    return a;
+  };
+  O.knal = (x, y, n = 12, kleur = VUUR) => w.vonk(x, y, { n: klein ? Math.ceil(n / 2) : n, kleur, kracht: 75, leven: 0.8 });
+  O.roep = (tekst, x, y, maat = 12, kleur = "#FF8A94") => w.tekst(tekst, klem(x, 50, W - 50), Math.max(24, y), maat, kleur);
+  O.schiet = (x, y, doel, kleur = "#FF5A6A", snel = 340) => {
+    if (O.kogels.length > (klein ? 24 : 60)) return;
+    const [dx, dy] = doel.p ? O.plek(doel) : [doel.x, doel.y], d = Math.hypot(dx - x, dy - y) || 1, mis = (Math.random() - 0.5) * 30;
+    O.kogels.push({ x, y, vx: ((dx - x) / d) * snel, vy: ((dy - y) / d) * snel, over: (d + mis) / snel, doel, kleur });
+  };
+  O.raak = (doel, x, y) => {
+    if (doel.p) {
+      doel.schade = Math.min(1, doel.schade + 0.05);
+      doel.schok = 1;
+      doel.geraakt = O.t;
+      O.knal(x, y, doel.schade < 0.35 ? 5 : 9, doel.schade < 0.35 ? ["#8FE4FF", "#fff"] : VUUR);
+    } else if (!doel.vast) {
+      doel.tol = 1.4;
+      if (Math.random() < 0.3) doel.brand = 4;
+      O.knal(x, y, 9);
+      if (Math.random() < 0.25) O.roep(een(["AU!", "HÉ!", "OEI!"]), x, y - 24, 13, "#FFD27A");
+    }
+  };
+  V.begin?.(O);
+
+  // ---- vliegen en vechten
+  const vecht = (t, dt) => {
+    const heftig = fase(t, 6, 24);
+    // Steeds meer schepen erbij, elk met een eigen reden om boos te zijn.
+    const wil = Math.round(tussen(0, hoogstens, fase(t, 5.5, 17)));
+    if (t > 5.5 && O.schepen.filter((a) => !a.vast).length < wil && w.om("erbij", 0.32)) O.erbij(V.troepen[O.id % V.troepen.length]);
+    for (const a of O.schepen) {
+      if (a.vast) continue;
+      if (t > a.tot) {
+        a.tot = t + 1.2 + Math.random() * 2;
+        const naar = O.prooi && O.prooi !== a ? O.prooi : Math.random() < 0.55 && O.planeten.length ? een(O.planeten) : null;
+        const [x, y] = naar ? (naar.p ? O.plek(naar) : [naar.x, naar.y]) : [W * (0.06 + Math.random() * 0.88), H * (0.06 + Math.random() * 0.72)];
+        a.naar = [klem(x + (Math.random() - 0.5) * 210, 30, W - 30), klem(y + (Math.random() - 0.5) * 170, 40, H - 60)];
+      }
+      const dx = a.naar[0] - a.x, dy = a.naar[1] - a.y, d = Math.hypot(dx, dy) || 1, trek = 260 * O.snel;
+      a.vx += (dx / d) * trek * dt + (a.duwx || 0) * dt;
+      a.vy += (dy / d) * trek * dt + (a.duwy || 0) * dt;
+      a.duwx = a.duwy = 0;
+      const v = Math.hypot(a.vx, a.vy), top = (110 + heftig * 90) * O.snel;
+      if (v > top) {
+        a.vx *= top / v;
+        a.vy *= top / v;
+      }
+      a.x += a.vx * dt;
+      a.y += a.vy * dt;
+      a.tol = Math.max(0, a.tol - dt);
+      a.rol += dt * (a.tol ? 11 : 0);
+      if (!a.tol) a.rol = rechtom(a.rol) * (1 - Math.min(1, dt * 6));
+      a.brand = Math.max(0, a.brand - dt);
+      if (a.brand && w.om(`b${a.id}`, 0.09)) {
+        w.vonk(a.x, a.y - 4, { n: 1, kleur: VUUR, kracht: 20, leven: 0.5, maat: 5 });
+        w.vonk(a.x, a.y - 8, { n: 1, kleur: ROOK, kracht: 12, leven: 1.4, maat: 5, rook: true });
+      }
+      if (t > a.klaar && t > 6.4 && !["astronaut", "wacht"].includes(a.wat) && !a.tol) {
+        a.klaar = t + tussen(1.5, 0.55, heftig) * (0.7 + Math.random() * 0.7);
+        const doel = O.prooi && Math.random() < 0.7 ? O.prooi : Math.random() < 0.6 && O.planeten.length ? een(O.planeten) : een(O.schepen);
+        if (doel && doel !== a) O.schiet(a.x, a.y, doel, a.wat === "inktvis" ? "#3A2A66" : boos(a) ? "#FF5A6A" : a.wat === "vlinder" ? "#C9A6FF" : "#FFA63D");
+      }
+    }
+    // De planeten schieten terug.
+    for (const l of O.planeten) {
+      l.kanon = Math.min(1, l.kanon + dt * (t > 7 + (l.uit - 9) * 0.25 ? 1.2 : 0));
+      if (l.kanon < 1 || t < l.klaar) continue;
+      l.klaar = t + tussen(2.4, 0.9, heftig) * (0.7 + Math.random() * 0.7);
+      const doel = Math.random() < 0.35 && O.planeten.length > 1 ? een(O.planeten.filter((q) => q !== l)) : een(O.schepen);
+      if (!doel) continue;
+      const [x, y] = O.plek(l), r = l.p.r * O.zoom(), [dx, dy] = doel.p ? O.plek(doel) : [doel.x, doel.y];
+      l.richt = Math.atan2(dy - (y - r), dx - x);
+      O.schiet(x + Math.cos(l.richt) * 12, y - r - 4 + Math.sin(l.richt) * 12, doel, "#FFD27A");
+      l.schok = Math.max(l.schok, 0.4);
+    }
+    // Af en toe slokt het zwarte gat een schip op en spuugt het weer uit.
+    if (O.gat && t > 16 && !V.gatBezig && w.om("slok", 3.4)) {
+      const [gx, gy] = O.plek(O.gat), a = O.schepen.filter((q) => !q.vast && !q.reis).sort((p, q) => Math.hypot(p.x - gx, p.y - gy) - Math.hypot(q.x - gx, q.y - gy))[0];
+      if (a) a.reis = { t0: t, x: a.x, y: a.y };
+    }
+    for (const a of O.schepen) {
+      if (!a.reis) continue;
+      const [gx, gy] = O.plek(O.gat), f = (t - a.reis.t0) / 1.3;
+      if (f < 1) {
+        a.x = tussen(a.reis.x, gx, f * f);
+        a.y = tussen(a.reis.y, gy, f * f);
+        a.krimp = 1 - f * 0.85;
+        a.rol += dt * 10;
+      } else {
+        O.knal(gx, gy, 16, ["#FFB27A", "#C9A6FF", "#fff"]);
+        O.gat.schok = 1;
+        const h = Math.random() * 6.28;
+        Object.assign(a, { reis: null, krimp: 1, vx: Math.cos(h) * 320, vy: Math.sin(h) * 320, tol: 1.6, tot: t + 1.6 });
+        a.naar = [klem(a.x + a.vx, 30, W - 30), klem(a.y + a.vy, 40, H - 60)];
+      }
+    }
+    if (t > 7 && O.schepen.length && w.om("roep", klein ? 2.2 : 1.3)) {
+      const a = een(O.schepen);
+      O.roep(een(V.kreten || OORLOGKREET), a.x, a.y - 30, 12);
+    }
+    V.vecht?.(O, t, dt);
+  };
+
+  const kogels = (t, dt, golf) => {
+    for (const k of O.kogels) {
+      if (t < OT.stil) {
+        k.x += k.vx * dt;
+        k.y += k.vy * dt;
+        k.over -= dt;
+        if (k.over <= 0) O.raak(k.doel, k.x, k.y);
+      } else if (!k.bloem && golf(k.x, k.y)) {
+        // Wat stilhing, wordt een bloem die naar beneden dwarrelt.
+        k.bloem = t;
+        k.over = 5;
+        w.vonk(k.x, k.y, { n: 3, kleur: GOUD, kracht: 26, leven: 0.8, maat: 2 });
+      } else if (k.bloem) {
+        k.y += 26 * dt;
+        k.x += Math.sin(t * 2 + k.vx) * 14 * dt;
+        k.over -= dt;
+      }
+    }
+    O.kogels = O.kogels.filter((k) => k.over > 0);
+    for (const k of O.kogels) {
+      const c = w.c;
+      if (k.bloem) {
+        c.globalAlpha = 0.92 * Math.min(1, k.over);
+        w.zet(k.x, k.y, "bloem", { hoek: Math.sin(t * 2 + k.vx) * 0.6, schaal: 0.95 });
+        c.globalAlpha = 0.92;
+      } else {
+        const v = Math.hypot(k.vx, k.vy), lx = (k.vx / v) * 8, ly = (k.vy / v) * 8;
+        streep(c, k.kleur, 3.2, [k.x - lx, k.y - ly], [k.x, k.y]);
+        streep(c, "#FFF1D0", 1.2, [k.x - lx * 0.4, k.y - ly * 0.4], [k.x, k.y]);
+      }
+    }
+  };
+
+  // ---- de aanbidding: wie loopt staat vooraan, wie vliegt hangt erachter
+  const plaatsen = () => {
+    const ruim = Math.min(W * 0.62, H * 0.58, 300);
+    const voet = O.schepen.filter((a) => ["scooter", "alien", "astronaut", "inktvis"].includes(a.wat)), lucht = O.schepen.filter((a) => !voet.includes(a));
+    const rij = (lijst, r0, r1) => lijst.forEach((a, i) => {
+      const h = tussen(Math.PI * 0.98, Math.PI * 1.55, lijst.length > 1 ? i / (lijst.length - 1) : 0.5), r = Math.max(82, ruim * (i % 2 ? r1 : r0));
+      a.slot = [klem(T.x + Math.cos(h) * r, 24, W - 24), klem(T.y + Math.sin(h) * r, 46, H - 28)];
+      a.laat = i === 2 ? 0.75 : 0;
+    });
+    rij(voet, 0.42, 0.62);
+    rij(lucht, 0.84, 1.04);
+    V.plaatsen?.(O);
+  };
+
+  const teken = (t) => {
+    const c = w.c, dt = Math.min(0.05, O.t ? t - O.t : 0.03);
+    O.t = t;
+    O.dt = dt;
+    const k = w.camera();
+    for (const l of lijven) [l.p.sx, l.p.sy] = [l.p.x * k.z + k.x, l.p.y * k.z + k.y];
+    const ver = Math.hypot(Math.max(T.x, W - T.x), Math.max(T.y, H - T.y)) + 40, straal = t < OT.golf ? -1 : ((t - OT.golf) / 6) * ver;
+    const golf = (x, y) => Math.hypot(x - T.x, y - T.y) < straal;
+    const woede = fase(t, 7, 22) * (t < OT.golf ? 1 : 1 - fase(t, OT.golf, OT.golf + 6)), gloed = glad(fase(t, 29.5, 33.5)) * (1 - glad(fase(t, OT.weg, OT.eind - 1)));
+
+    // De hemel kleurt langzaam rood; het beeld trilt mee.
+    w.achter(() => {
+      const g = w.c.createRadialGradient(W / 2, H * 0.4, 40, W / 2, H * 0.4, Math.hypot(W, H) * 0.7);
+      g.addColorStop(0, `rgba(190,40,30,${0.2 * woede})`);
+      g.addColorStop(1, `rgba(90,10,20,${0.34 * woede})`);
+      w.c.fillStyle = g;
+      w.c.fillRect(0, 0, W, H);
+      if (gloed) goudstralen(w, T, t, gloed);
+    });
+    const tril = t < OT.stil ? fase(t, 14, 26) * 3.2 : 0;
+    w.schud = [Math.sin(t * 33) * tril, Math.cos(t * 29) * tril];
+
+    if (t < OT.stil) {
+      V.aanleiding?.(O, t, dt);
+      vecht(t, dt);
+    }
+    if (w.eens("bevries", OT.stil)) {
+      for (const v of w.vonken) v.vast = true;
+      for (const a of O.schepen) a.reis = null;
+      plaatsen();
+    }
+    // Bevroren rook en vuur wordt sterrenstof zodra de golf er is.
+    if (straal > 0) for (const v of w.vonken) if (v.vast && golf(v.x, v.y)) Object.assign(v, { vast: false, t: 0, leven: 0.9 + Math.random(), kleur: een(GOUD), rook: false, vx: (Math.random() - 0.5) * 30, vy: 12 + Math.random() * 20, tekst: null, maat: 2.4 });
+    for (const l of lijven) {
+      if (l.heel == null && straal > 0 && golf(l.p.sx, l.p.sy)) {
+        l.heel = t;
+        w.vonk(l.p.sx, l.p.sy, { n: 9, kleur: GOUD, kracht: 46, leven: 1.2, maat: 2.4 });
+      }
+      const na = l.heel == null ? 0 : t - l.heel, z = k.z || 1;
+      if (l.heel != null) {
+        l.schade = Math.max(0, l.schade - dt * 1.6);
+        l.kanon = Math.max(0, l.kanon - dt * 2);
+        l.trek = l.trek.map((q) => q * Math.exp(-dt * 3.5));
+      }
+      l.schok = Math.max(0, l.schok - dt * 2.4);
+      const eerst = l.heel == null ? 1 : Math.max(0, 1 - na * 1.4), oplicht = l.heel != null ? Math.min(1, na * 5) * Math.exp(-na * 0.8) : 0;
+      let licht = 1, schaal = 1 + oplicht * 0.18;
+      if (l.p.soort === "planeet") licht = 1 - 0.55 * l.schade;
+      else if (l.p.soort === "ster") licht = 1 - 0.75 * fase(t, l.uit, l.uit + 1.2) * eerst;
+      else if (l.p.soort === "zon") licht = 1 - 0.45 * fase(t, 12, 26) * eerst;
+      else if (l === O.nova) {
+        const vol = fase(t, 15, 29) * eerst;
+        schaal *= 1 + vol * 0.9;
+        licht = 1 + vol * 0.5;
+      } else if (l === O.gat) schaal *= 1 + 0.35 * fase(t, 15, 26) * eerst + l.schok * 0.2;
+      const j = t < OT.stil ? l.schok * 4 : 0;
+      w.duw(l.p, { dx: (l.trek[0] + w.schud[0] + Math.sin(t * 47) * j) / z, dy: (l.trek[1] + w.schud[1] + Math.cos(t * 41) * j) / z, schaal: schaal * (l.extra || 1), hoek: l.draai || 0, licht: Math.round((licht + oplicht * 1.1) * 20) / 20 });
+      if (l.p.soort !== "planeet") continue;
+      const [x, y] = O.plek(l), r = l.p.r * z;
+      if (l.kanon) w.zet(x, y - r + 3 + (1 - l.kanon) * 12, "kanon", { richt: l.richt, schaal: l.kanon * klem(z, 0.6, 1.3) });
+      const sinds = t - (l.geraakt ?? -9);
+      if (l.schade < 0.35 && sinds < 0.5 && t < OT.stil) w.boog(x, y, r + 9, `rgba(143,228,255,${0.8 * (1 - sinds / 0.5)})`, 2);
+      if (t < OT.stil && l.schade > 0.3 && w.om(`r${l.p.id}`, klein ? 0.3 : 0.18)) w.vonk(x + (Math.random() - 0.5) * r, y - r * 0.4, { n: 1, kleur: l.schade > 0.7 && Math.random() < 0.5 ? VUUR : ROOK, kracht: 14, leven: 1.7, maat: 5, rook: true });
+    }
+
+    kogels(t, dt, golf);
+    V.onder?.(O, t);
+    for (const a of O.schepen) {
+      if (a.heel == null && straal > 0 && golf(a.x, a.y)) {
+        a.heel = t;
+        a.van = [a.x, a.y];
+        a.rol0 = rechtom(a.rol);
+        a.brand = a.tol = 0;
+        w.vonk(a.x, a.y, { n: 10, kleur: GOUD, kracht: 50, leven: 1.1, maat: 2.4 });
+      }
+      let hoek = a.rol, kant, armen = 0, buig = 0, blij = false, x = a.x, y = a.y;
+      if (a.heel != null) {
+        const na = t - a.heel, f = glad(fase(t, Math.max(a.heel + 0.5, OT.golf + 2.5), Math.max(a.heel + 4, OT.kring))), weg = Math.max(0, t - OT.weg);
+        a.x = x = tussen(a.van[0], a.slot[0], f);
+        a.y = y = tussen(a.van[1], a.slot[1], f);
+        hoek = a.rol0 * (1 - glad(fase(na, 0, 0.8)));
+        a.boos *= Math.exp(-dt * 3);
+        const diep = t > OT.kring + 1 && t < OT.blij ? Math.max(0, Math.sin(((t - OT.kring - 1 - a.laat) * Math.PI) / 1.9)) : 0;
+        blij = t > OT.blij;
+        armen = t > OT.kring - 0.5 ? 1 : 0;
+        buig = diep;
+        if (blij) y -= Math.abs(Math.sin(t * 5 + a.slot[0])) * 9 * s;
+        x += (a.slot[0] < T.x - 60 ? -1 : 1) * weg ** 2 * 34;
+        y -= weg ** 2 * 22;
+        kant = w.kijk(a.id, weg ? (a.slot[0] < T.x - 60 ? -1 : 1) : f < 1 && Math.abs(a.slot[0] - a.van[0]) > 20 && t > OT.golf + 2.5 ? a.slot[0] - a.van[0] : T.x - x);
+      } else kant = w.kijk(a.id, a.vast ? a.kant || 1 : t < OT.stil ? a.vx : 0);
+      const basis = { kant, hoek, schaal: (a.krimp ?? 1) * (a.maat ?? 1), ...(t >= OT.stil && a.heel == null ? { t: OT.stil } : {}) };
+      const buiging = buig * 0.55 * Math.sign(kant || 1);
+      if (V.schip?.(O, a, t, basis, { x, y, armen, buig, blij })) continue;
+      if (a.wat === "jager") w.zet(x, y, (q) => teken3d(q, KOMEETJAGER, a.heel == null ? klem((a.vy || 0) / 120, -1, 1) : 0, 0.22, 0.55), { ...basis, hoek: hoek + buiging });
+      else if (a.wat === "vlinder") w.zet(x, y, (q) => teken3d(q, nachtvlinder(a.heel == null ? 0.3 : glad(fase(t, OT.kring, OT.kring + 2))), 0, 0.28, 0.42), { ...basis, hoek: hoek + buiging * 0.6, schaal: basis.schaal * 1.1 });
+      else if (a.wat === "scooter" && a.heel != null && t > a.heel + 0.6) w.zet(x, y, "alien", { ...basis, boos: a.boos, armen, buig: buig * 1.25, zwaai: blij });
+      else if (a.wat === "alien") w.zet(x, y, "alien", { ...basis, boos: a.boos, zit: a.zit && a.heel == null, vuist: a.heel == null && t < OT.stil, armen, buig: buig * 1.25, zwaai: blij });
+      else if (a.wat === "astronaut") {
+        if (a.heel == null) w.zet(x + kant * 12 * s, y - 6 * s, "wittevlag", { ...basis, kant: 1 });
+        w.zet(x, y, "astronaut", { ...basis, kabel: 0, nood: a.heel == null, zwaai: blij || armen, hoek: hoek + buig * 0.9 * Math.sign(kant || 1) });
+      } else w.zet(x, y, a.wat, { ...basis, hoek: hoek + buiging, boos: a.boos, grijp: 6, straal: a.wat === "ufo" && t < OT.stil && t > 14 && Math.sin(t * 0.9 + a.klaar) > 0.6 ? 80 : 0 });
+    }
+    V.boven?.(O, t, straal);
+
+    // ---- de stilte: alles donker, alleen Trinity licht op
+    const donker = 0.74 * glad(fase(t, OT.stil, OT.stil + 1.4)) * (1 - glad(fase(t, OT.golf, OT.golf + 2.2)));
+    if (donker) {
+      const g = c.createRadialGradient(T.x, T.y, 50, T.x, T.y, 330);
+      g.addColorStop(0, "rgba(2,4,12,0)");
+      g.addColorStop(1, `rgba(2,4,12,${donker})`);
+      c.fillStyle = g;
+      c.fillRect(-20, -20, W + 40, H + 40);
+      const op = glad(fase(t, 31.4, 32)) * (1 - glad(fase(t, 33.6, 34.4)));
+      c.globalAlpha = op;
+      w.letters(vert(V.woord || "GENOEG."), W / 2, H * 0.42, klein ? 34 : 54, "#FFE9A8", op > 0.02);
+      c.globalAlpha = 0.92;
+    }
+    w.eigen(w.trinityEl, `brightness(${(1 + gloed * 1.3).toFixed(2)}) sepia(${(gloed * 0.6).toFixed(2)}) saturate(${(1 + gloed).toFixed(2)})`);
+    if (gloed) {
+      const g = c.createRadialGradient(T.x, T.y, 4, T.x, T.y, 125);
+      g.addColorStop(0, `rgba(255,240,200,${0.5 * gloed})`);
+      g.addColorStop(1, "rgba(255,210,120,0)");
+      rond(c, g, T.x, T.y, 125);
+      if (w.om("goudstof", 0.1)) w.vonk(T.x + (Math.random() - 0.5) * 120, T.y + (Math.random() - 0.5) * 90, { n: 1, kleur: GOUD, kracht: 14, leven: 1.6, maat: 2 });
+    }
+    if (straal > 0 && straal < ver + 60) {
+      const f = 1 - straal / (ver + 60);
+      w.boog(T.x, T.y, straal, `rgba(255,226,150,${0.35 + 0.5 * f})`, 9);
+      w.boog(T.x, T.y, straal * 0.95, `rgba(255,255,255,${0.15 + 0.3 * f})`, 2.5);
+    }
+    for (const [i, u] of [[0, OT.kring + 1.6], [1, OT.kring + 5.2]]) {
+      const a = O.schepen.filter((q) => q.slot)[i * 2];
+      if (a && w.eens(`god${i}`, u)) O.roep("OOOH TRINITY", a.slot[0], a.slot[1] - 40 * s, 12, "#FFE9A8");
+    }
+    if (w.eens("zegen", OT.blij - 0.6)) w.vonk(T.x, T.y, { n: klein ? 40 : 80, kleur: GOUD, kracht: 190, leven: 2.6, maat: 3 });
+    V.eind?.(O, t);
+  };
+  return { duur: OT.eind, teken };
+}
+
+const troepen = ["scooter", "jager", "scooter", "ufo", "jager", "vlinder", "scooter", "wacht", "jager", "astronaut", "inktvis", "scooter", "ufo", "satelliet"];
+const OORLOGEN = {
+  oorlog_buren: {
+    naam: "Oorlog 1 · Burenruzie",
+    troepen,
+    // Twee buren gooien steentjes; een steen raakt een Komeetjager, en die schiet terug.
+    begin: (O) => {
+      const p = [...O.planeten].sort((a, b) => a.p.sx - b.p.sx), A = p[0], B = p.length > 1 ? p.at(-1) : null;
+      const zet = (l, k) => {
+        const a = O.erbij("alien", { vast: true, zit: !!l, kant: k, boos: 0.2, thuis: l });
+        a.houvast = () => {
+          if (l) [a.x, a.y] = [O.plek(l)[0], O.plek(l)[1] - l.p.r * O.zoom() + 1];
+          else [a.x, a.y] = [O.W * (k > 0 ? 0.3 : 0.6), O.H * 0.3 + Math.sin(O.t * 2) * 4];
+        };
+        a.houvast();
+        return a;
+      };
+      O.buur = [zet(A, 1), zet(B, -1)];
+      O.held = O.erbij("jager", { x: O.W * 0.5, y: -60, vast: true });
+    },
+    aanleiding: (O, t) => {
+      const [a, b] = O.buur, w = O.w;
+      O.buur.forEach((q) => {
+        q.houvast();
+        q.boos = tussen(0.2, 1, fase(t, 0.5, 3));
+      });
+      const raak = 5, mid = [(a.x + b.x) / 2, Math.min(a.y, b.y) - 74];
+      for (const [i, t0] of [[0, 0.8], [1, 2.2], [0, 3.6]]) {
+        const van = i ? b : a, naar = i ? a : b, f = (t - t0) / 1.4;
+        if (f <= 0 || f >= 1 || (t0 === 3.6 && t > raak - 0.65)) continue;
+        w.zet(tussen(van.x, naar.x, f), tussen(van.y, naar.y, f) - 18 - Math.sin(f * Math.PI) * 60, "steen", { hoek: t * 8 });
+      }
+      for (const [i, u, q] of [[0, 0.7, "MIJN PLEK!"], [1, 2.1, "NEE, DE MIJNE!"], [0, 3.5, "PAK AAN!"]]) if (w.eens(`z${u}`, u)) O.roep(q, (i ? b : a).x, (i ? b : a).y - 42 * O.s);
+      if (t < raak) [O.held.x, O.held.y, O.held.vx] = [tussen(-60, mid[0], t / raak), tussen(mid[1] - 60, mid[1], t / raak), 1];
+      if (w.eens("tik", raak)) {
+        O.held.vast = false;
+        O.held.tol = 1;
+        O.knal(mid[0], mid[1], 18, ["#FFD27A", "#fff"]);
+        O.roep("WIE DEED DAT?!", mid[0], mid[1] - 26, 16, "#FFD27A");
+      }
+    },
+    plaatsen: (O) => {
+      // De twee buren staan straks naast elkaar.
+      const [a, b] = O.buur;
+      b.slot = [klem(a.slot[0] + 24 * O.s, 24, O.W - 24), a.slot[1]];
+    },
+    eind: (O, t) => {
+      const [a, b] = O.buur;
+      if (O.w.eens("sorry", OT.blij)) O.roep("SORRY, BUUR", a.slot[0], a.slot[1] - 46 * O.s, 13, "#9FF3AE");
+      if (t > OT.blij && t < OT.weg && O.w.om("hart", 0.4)) O.w.tekst("♥", (a.x + b.x) / 2 + (Math.random() - 0.5) * 20, a.y - 34 * O.s, 16, "#FF8AC8");
+    },
+  },
+  oorlog_pakje: {
+    naam: "Oorlog 2 · Het gestolen pakje",
+    troepen,
+    kreten: ["GEEF HIER!", "VAN MIJ!", "PAK HEM!", "IK HEB HET!", "NEE, IK!", "WAT ZIT ERIN?", "NIET SCHUDDEN!", "DIEF!"],
+    begin: (O) => {
+      O.koerier = O.erbij("scooter", { x: -60, y: O.H * 0.3, boos: 0, vast: true, kant: 1 });
+      O.dief = O.erbij("scooter", { x: O.W + 60, y: O.H * 0.22, vast: true, kant: -1 });
+      O.houder = O.koerier;
+    },
+    aanleiding: (O, t) => {
+      const { W, H, w } = O, [k, d] = [O.koerier, O.dief];
+      if (t < 4.6) {
+        k.x = tussen(-60, W * 0.5, glad(t / 3.4));
+        k.y = H * 0.3 + Math.sin(t * 3) * 5;
+        d.x = t < 3.4 ? tussen(W + 60, W * 0.5 + 34, glad(fase(t, 1, 3.4))) : W * 0.5 + 34 + (t - 3.4) ** 2 * 170;
+        d.y = H * 0.27;
+        d.kant = t < 3.4 ? -1 : 1;
+      }
+      if (w.eens("tra", 1)) O.roep("PAKKETJE!", k.x + 40, k.y - 34, 13, "#9FF3AE");
+      if (w.eens("jat", 3.4)) {
+        O.houder = d;
+        O.roep("HA! VAN MIJ!", d.x, d.y - 34, 15);
+      }
+      if (w.eens("dief", 4.1)) {
+        O.roep("HOUD DE DIEF!", k.x, k.y - 36, 17, "#FFD27A");
+        k.boos = 1;
+      }
+      if (w.eens("los", 4.6)) k.vast = d.vast = false;
+    },
+    vecht: (O, t) => {
+      // Iedereen wil het pakje; het gaat van hand tot hand.
+      O.prooi = t > 4.6 ? O.houder : null;
+      if (t < 7 || !O.w.om("graai", 1.5)) return;
+      const h = O.houder, a = O.schepen.filter((q) => q !== h && !q.vast && !q.reis).sort((p, q) => Math.hypot(p.x - h.x, p.y - h.y) - Math.hypot(q.x - h.x, q.y - h.y))[0];
+      if (!a) return;
+      O.vorige = [h.x, h.y, t];
+      O.houder = a;
+      h.tol = 0.8;
+      O.knal((a.x + h.x) / 2, (a.y + h.y) / 2, 10, ["#FFD27A", "#fff"]);
+    },
+    boven: (O, t) => {
+      const { w, T, s } = O, h = O.houder;
+      let x = h.x, y = h.y - 38 * s;
+      if (O.vorige && t < OT.stil) {
+        const f = glad(fase(t, O.vorige[2], O.vorige[2] + 0.35));
+        [x, y] = [tussen(O.vorige[0], x, f), tussen(O.vorige[1] - 38 * s, y, f)];
+      }
+      const naar = glad(fase(t, OT.kring + 0.5, OT.kring + 4)), open = OT.blij - 1.2;
+      if (naar) [x, y] = [tussen(x, T.x - 6, naar), tussen(y, T.y - 74, naar) - Math.sin(naar * Math.PI) * 40];
+      if (t < open) w.zet(x, y, "pakje", { schaal: 1.25, hoek: t < OT.stil ? Math.sin(t * 6) * 0.25 : 0 });
+      if (w.eens("open", open)) {
+        w.vonk(T.x, T.y - 74, { n: O.klein ? 40 : 80, kleur: BOTS, kracht: 130, leven: 2.4, maat: 4, hoekig: true });
+        O.roep("HET WAS VOOR TRINITY!", T.x - 70, T.y - 104, 15, "#FFE9A8");
+      }
+      if (t > open && t < OT.weg) w.zet(T.x - 6, T.y - 78, "hart", { schaal: 1.6 + Math.sin(t * 5) * 0.2 });
+    },
+  },
+  oorlog_inktvis: {
+    naam: "Oorlog 3 · De reuzeninktvis",
+    troepen: ["jager", "scooter", "jager", "ufo", "wacht", "vlinder", "scooter", "jager", "astronaut", "scooter", "ufo"],
+    kreten: ["WAT IS DAT?!", "SCHIET OP DE ARMEN!", "HIJ HEEFT MIJN PLANEET!", "BAH, INKT!", "TERUGTREKKEN!", "HIJ IS KIETELIG!", "VUUR!"],
+    begin: (O) => {
+      O.reus = O.erbij("inktvis", { x: O.W * 0.5, y: -160, vast: true, maat: 4.6, kant: 1 });
+    },
+    aanleiding: (O, t) => {
+      const { W, H, w, reus } = O;
+      reus.x = W * (0.5 + Math.sin(t * 0.35) * 0.16);
+      reus.y = tussen(-160, H * 0.36, glad(fase(t, 1.5, 6))) + Math.sin(t * 1.3) * 10;
+      if (w.eens("schaduw", 0.6)) O.roep("HUH, WIE DOET HET LICHT UIT?", W * 0.4, H * 0.5, 13, "#9FF3AE");
+      if (w.eens("blub", 5.2)) O.roep("BLUB!!", reus.x, reus.y + 90, 34, "#C9A6FF");
+    },
+    vecht: (O, t) => {
+      const { w, reus } = O;
+      O.prooi = t > 6 ? reus : null;
+      // Elke arm grijpt een planeet en schudt ermee.
+      O.grepen = [...O.planeten].sort((a, b) => Math.hypot(a.p.sx - reus.x, a.p.sy - reus.y) - Math.hypot(b.p.sx - reus.x, b.p.sy - reus.y)).slice(0, O.klein ? 3 : 5);
+      O.planeten.forEach((l) => {
+        const i = O.grepen.indexOf(l), grip = i < 0 ? 0 : glad(fase(t, 7 + i, 8.4 + i));
+        const f = Math.min(1, O.dt * 4), dx = Math.sin(t * 5 + i * 2) * 26 * grip, dy = (Math.cos(t * 4 + i) * 20 - 8) * grip;
+        l.trek = [tussen(l.trek[0], dx, f), tussen(l.trek[1], dy, f)];
+        l.grip = grip;
+        l.schade = Math.min(0.85, l.schade + grip * O.dt * 0.05);
+      });
+      if (t > 8 && w.om("inkt", 1.1)) {
+        const h = Math.random() * 3.14;
+        for (let i = 0; i < 7; i++) w.vonken.push({ x: reus.x, y: reus.y + 60, vx: Math.cos(h) * (90 + i * 26), vy: Math.sin(h) * (90 + i * 26), t: 0, leven: 1.5, maat: 9, kleur: een(["#2B1450", "#3A2A66", "#1C0E38"]), rook: true });
+        const a = een(O.schepen);
+        if (a !== reus) a.tol = 1;
+      }
+    },
+    onder: (O, t) => {
+      if (!O.grepen) return;
+      const los = 1 - glad(fase(t, OT.golf + 1.5, OT.golf + 3.5));
+      O.grepen.forEach((l, i) => {
+        if (!l.grip || !los) return;
+        const [x1, y1] = O.plek(l), x0 = O.reus.x + (i - 2) * 20, y0 = O.reus.y + 40, f = l.grip * los, tt = Math.min(t, OT.stil);
+        const P = Array.from({ length: 12 }, (_, j) => {
+          const q = (j / 11) * f;
+          return [tussen(x0, x1, q) + Math.sin(q * 7 + tt * 3 + i) * 16 * (1 - q), tussen(y0, y1, q) + Math.sin(q * 5 + tt * 2) * 12];
+        });
+        streep(O.w.c, "#6E43B5", 13, ...P);
+        streep(O.w.c, "#9A6BE6", 7, ...P);
+        O.w.boog(x1, y1, (l.p.r * O.zoom() + 3) * f, "#8A5BD6", 6 * f);
+      });
+    },
+    schip: (O, a, t) => {
+      if (a === O.reus && a.heel != null) a.maat = tussen(4.6, 1.15, glad(fase(t, a.heel + 0.3, a.heel + 4)));
+      return false;
+    },
+    eind: (O, t) => {
+      if (O.w.eens("klein", OT.kring + 0.4)) O.roep("IK WILDE ALLEEN SPELEN", O.reus.slot[0], O.reus.slot[1] - 40 * O.s, 13, "#C9A6FF");
+      if (t > OT.blij && t < OT.weg && O.w.om("hart", 0.45)) O.w.tekst("♥", O.reus.x + (Math.random() - 0.5) * 30, O.reus.y - 26, 16, "#FF8AC8");
+    },
+  },
+  oorlog_botsing: {
+    naam: "Oorlog 4 · De kettingbotsing",
+    troepen: ["scooter", "jager", "scooter", "ufo", "scooter", "jager", "satelliet", "scooter", "ufo", "wacht", "scooter", "jager", "astronaut"],
+    kreten: ["TOET!", "TUUT TUUT!", "KIJK UIT!", "IK HAD VOORRANG!", "MIJN BUMPER!", "RECHTS VLIEGEN!", "RIJBEWIJS?!", "BOINK!"],
+    begin: (O) => {
+      O.snel = 1.35;
+      O.een = O.erbij("scooter", { x: -60, y: O.H * 0.3, boos: 0, vast: true, kant: 1 });
+      O.twee = O.erbij("scooter", { x: O.W + 60, y: O.H * 0.3, boos: 0, vast: true, kant: -1 });
+    },
+    aanleiding: (O, t) => {
+      const { W, H, w, een: a, twee: b } = O, raak = 4;
+      if (t < raak) {
+        a.x = tussen(-60, W * 0.5 - 18, t / raak);
+        b.x = tussen(W + 60, W * 0.5 + 18, t / raak);
+        a.y = b.y = H * 0.3 + Math.sin(t * 3) * 5;
+      }
+      if (w.eens("la", 1)) O.roep("LALALA", a.x + 30, a.y - 34, 12, "#9FF3AE");
+      if (w.eens("app", 1.8)) O.roep("EVEN APPEN…", b.x, b.y - 34, 12, "#8FD3FF");
+      if (w.eens("boem", raak)) {
+        O.knal(W * 0.5, H * 0.3, 40, [...VUUR, "#fff"]);
+        O.roep("BOEM!", W * 0.5, H * 0.3 - 34, 30, "#FFD27A");
+        Object.assign(a, { vast: false, boos: 1, tol: 1.4, vx: -260, vy: -120 });
+        Object.assign(b, { vast: false, boos: 1, tol: 1.4, vx: 260, vy: 90 });
+      }
+    },
+    vecht: (O, t) => {
+      // Alles botst: schepen onderling, en op planeten en sterren als in een flipperkast.
+      const { w } = O, L = O.schepen.filter((a) => !a.vast && !a.reis);
+      const stuiter = (a, x, y, kracht) => {
+        const d = Math.hypot(a.x - x, a.y - y) || 1;
+        a.vx = ((a.x - x) / d) * kracht;
+        a.vy = ((a.y - y) / d) * kracht;
+        a.tol = 0.9;
+        a.stoot = t;
+        a.tot = t + 0.7;
+        a.naar = [klem(a.x + a.vx, 30, O.W - 30), klem(a.y + a.vy, 40, O.H - 60)];
+      };
+      for (const [i, a] of L.entries()) {
+        if (t - (a.stoot ?? -9) < 0.45) continue;
+        for (const b of L.slice(i + 1)) {
+          if (Math.hypot(a.x - b.x, a.y - b.y) > 32) continue;
+          const [x, y] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+          stuiter(a, x, y, 270);
+          stuiter(b, x, y, 270);
+          O.knal(x, y, 10, [...VUUR, "#fff"]);
+          if (Math.random() < 0.3) a.brand = 3;
+          if (w.om("boink", 0.5)) O.roep(een(["BOINK!", "KLENG!", "KRAK!"]), x, y - 18, 15, "#FFD27A");
+          break;
+        }
+        for (const l of O.lijven) {
+          const [x, y] = O.plek(l), r = l.p.r * O.zoom() + 12;
+          if (l.p.soort === "nevel" || Math.hypot(a.x - x, a.y - y) > r) continue;
+          stuiter(a, x, y, 300);
+          l.schok = 1;
+          l.schade = Math.min(1, l.schade + 0.06);
+          O.knal(x, y, 6, ["#fff", "#FFD27A"]);
+        }
+      }
+    },
+    plaatsen: (O) => {
+      O.twee.slot = [klem(O.een.slot[0] + 40 * O.s, 24, O.W - 24), O.een.slot[1]];
+    },
+    eind: (O) => {
+      const { w, een: a, twee: b, s } = O;
+      for (const [q, u, tekst] of [[a, OT.blij, "NA U"], [b, OT.blij + 1, "NEE, NA U"], [a, OT.blij + 2, "IK STA EROP"], [b, OT.blij + 3, "SAMEN DAN?"]]) if (w.eens(`na${u}`, u)) O.roep(tekst, q.x, q.y - 44 * s, 12, "#9FF3AE");
+    },
+  },
+  oorlog_gat: {
+    naam: "Oorlog 5 · Het zwarte gat op hol",
+    nodig: "een zwart gat",
+    kan: (w) => w.gaten.length > 0,
+    gatBezig: true,
+    troepen: ["scooter", "ufo", "jager", "satelliet", "scooter", "wacht", "jager", "vlinder", "scooter", "astronaut", "inktvis", "ufo"],
+    kreten: ["HOU JE VAST!", "HET ZUIGT!", "MIJN KOFFIE!", "VOL GAS!", "HET WERKT NIET!", "LAAT LOS!", "IK WORD EEN SLIERT!", "WIE HEEFT HEM GEVOERD?"],
+    begin: (O) => {
+      O.voer = O.erbij("scooter", { x: -60, y: 0, boos: 0, vast: true, kant: 1 });
+    },
+    aanleiding: (O, t) => {
+      const { w, voer: a } = O, [gx, gy] = O.plek(O.gat), k = gx > O.W / 2 ? 1 : -1;
+      if (t < 5) {
+        a.kant = k;
+        a.x = t < 3 ? tussen(k > 0 ? -60 : O.W + 60, gx - k * 74, glad(t / 3)) : gx - k * 74;
+        a.y = gy - 8 + Math.sin(t * 3) * 4;
+        const f = fase(t, 3, 3.9);
+        if (t > 1 && f < 1) w.zet(tussen(a.x + k * 14, gx, f), tussen(a.y - 6, gy, f) - Math.sin(f * Math.PI) * 26, "pakje", { schaal: 1 - f * 0.6, hoek: f * 6 });
+      }
+      if (w.eens("ham", 1.6)) O.roep("NIET VOEREN? ACH, ÉÉNTJE…", a.x + 30, a.y - 36, 12, "#9FF3AE");
+      if (w.eens("slok", 3.9)) O.gat.schok = 1;
+      if (w.eens("grom", 4.4)) O.roep("GROMMM…", gx, gy - 40, 24, "#FFB27A");
+      if (w.eens("los", 5)) Object.assign(a, { vast: false, boos: 0 });
+    },
+    vecht: (O, t, dt) => {
+      const { w } = O, [gx, gy] = O.plek(O.gat), macht = fase(t, 5, 26);
+      O.gat.extra = 1 + macht * 1.5;
+      if (w.om("sliert", 0.05)) {
+        const h = Math.random() * 6.28, r = 120 + Math.random() * 120, x = gx + Math.cos(h) * r, y = gy + Math.sin(h) * r;
+        w.vonken.push({ x, y, vx: (gx - x) * 1.1 - (gy - y) * 0.6, vy: (gy - y) * 1.1 + (gx - x) * 0.6, t: 0, leven: 0.8, maat: 2.4, kleur: een(["#FFB27A", "#C9A6FF", "#fff"]) });
+      }
+      // Planeten en sterren rekken naar het gat toe; de schepen draaien er in een kolk omheen.
+      for (const l of O.lijven) {
+        if (l === O.gat) continue;
+        const dx = gx - l.p.sx, dy = gy - l.p.sy, d = Math.hypot(dx, dy) || 1, ver = Math.min(d * 0.45, 95) * macht ** 1.5, f = Math.min(1, dt * 3);
+        l.trek = [tussen(l.trek[0], (dx / d) * ver - (dy / d) * ver * 0.35 * Math.sin(t * 1.4), f), tussen(l.trek[1], (dy / d) * ver + (dx / d) * ver * 0.35 * Math.sin(t * 1.4), f)];
+        l.draai = Math.sin(t * 2 + d) * 0.25 * macht;
+        l.schade = Math.min(0.8, l.schade + macht * dt * 0.03);
+      }
+      for (const a of O.schepen) {
+        if (a.vast) continue;
+        const dx = gx - a.x, dy = gy - a.y, d = Math.hypot(dx, dy) || 1, z = 520 * macht;
+        a.duwx = (dx / d) * z * 0.5 - (dy / d) * z;
+        a.duwy = (dy / d) * z * 0.5 + (dx / d) * z;
+        if (d < 46) {
+          a.duwx = -(dx / d) * 3000;
+          a.duwy = -(dy / d) * 3000;
+        }
+        if (macht > 0.5) a.rol += dt * 5 * macht;
+      }
+    },
+    boven: (O, t) => {
+      if (t < OT.golf) return;
+      const f = O.gat.heel == null ? 0 : glad(fase(t, O.gat.heel, O.gat.heel + 2.4));
+      O.gat.extra = tussen(2.5, 1, f);
+      for (const l of O.lijven) if (l.draai) l.draai *= 1 - Math.min(1, (l.heel == null ? 0 : 1) * O.dt * 4);
+    },
+    eind: (O) => {
+      const [gx, gy] = O.plek(O.gat);
+      if (O.gat.heel != null && O.w.eens("boer", O.gat.heel + 2.6)) {
+        O.roep("BOERP", gx, gy - 34, 24, "#FFB27A");
+        O.w.vonk(gx, gy, { n: 26, kleur: ["#FFB27A", "#C9A6FF", "#fff"], kracht: 80, leven: 1.2 });
+      }
+      if (O.gat.heel != null && O.w.eens("pardon", O.gat.heel + 4.4)) O.roep("PARDON", gx, gy - 34, 13, "#C9A6FF");
+    },
+  },
+  oorlog_robots: {
+    naam: "Oorlog 6 · Opstand van de satellieten",
+    troepen: ["robot", "robot", "jager", "robot", "scooter", "robot", "ufo", "robot", "wacht", "robot", "astronaut", "jager", "robot", "scooter"],
+    kreten: ["MENSEN GEVONDEN", "UPDATE VERPLICHT", "WEERSTAND IS ONLOGISCH", "WACHTWOORD ONJUIST", "FOUT 404", "TREK DE STEKKER ERUIT!", "HEB JE HEM AL HERSTART?", "PIEP PIEP"],
+    begin: (O) => {
+      O.eerste = O.erbij("robot", { x: -60, y: O.H * 0.28, vast: true, kant: 1, boos: 0 });
+    },
+    aanleiding: (O, t) => {
+      const { W, H, w, eerste: a } = O;
+      if (t < 5.4) {
+        a.x = tussen(-60, W * 0.5, glad(fase(t, 0, 2.6)));
+        a.y = H * 0.28 + Math.sin(t * 2) * 4;
+        a.boos = fase(t, 3, 4.4);
+      }
+      if (t > 2.6 && t < 3.2) {
+        // Een bliksemschicht uit de lucht.
+        const P = Array.from({ length: 8 }, (_, i) => [a.x + (i === 7 ? 0 : Math.sin(i * 5.3) * 16), tussen(-10, a.y - 12, i / 7)]);
+        w.c.globalAlpha = 0.92 * (1 - fase(t, 2.8, 3.2));
+        streep(w.c, "#AEE9FF", 5, ...P);
+        streep(w.c, "#fff", 2, ...P);
+        w.c.globalAlpha = 0.92;
+      }
+      for (const [u, q, m] of [[2.7, "BZZZT!", 18], [3.6, "SYSTEEM… START…", 12], [4.6, "ALLES OPRUIMEN.", 17]]) if (w.eens(`q${u}`, u)) O.roep(q, a.x, a.y - 32, m, u < 3 ? "#AEE9FF" : "#FF8A94");
+      if (w.eens("los", 5.4)) a.vast = false;
+    },
+    vecht: (O, t) => {
+      const { w } = O, R = O.schepen.filter((a) => a.wat === "robot");
+      for (const a of R) if (!a.vast) a.boos = 1;
+      // Lasers: een rechte, trage straal, geen geflits.
+      O.lasers = (O.lasers || []).filter((l) => t < l.t0 + 0.9);
+      if (t > 7 && O.lasers.length < 3 && w.om("laser", 0.8)) {
+        const a = een(R), doel = Math.random() < 0.6 && O.planeten.length ? een(O.planeten) : een(O.schepen.filter((q) => q.wat !== "robot"));
+        if (a && doel) O.lasers.push({ a, doel, t0: t });
+      }
+      for (const l of O.lasers) if (!l.raak && t > l.t0 + 0.4) {
+        l.raak = true;
+        const [x, y] = l.doel.p ? O.plek(l.doel) : [l.doel.x, l.doel.y];
+        O.raak(l.doel, x, y);
+      }
+    },
+    boven: (O, t) => {
+      const { w } = O, c = w.c;
+      if (t < OT.golf) for (const l of O.lasers || []) {
+        const f = Math.sin(fase(Math.min(t, OT.stil), l.t0, l.t0 + 0.9) * Math.PI), [x, y] = l.doel.p ? O.plek(l.doel) : [l.doel.x, l.doel.y];
+        c.globalAlpha = 0.85 * f;
+        streep(c, "rgba(255,70,80,.5)", 7 * f, [l.a.x, l.a.y], [x, y]);
+        streep(c, "#FFD0D4", 2 * f, [l.a.x, l.a.y], [x, y]);
+        c.globalAlpha = 0.92;
+      }
+    },
+    eind: (O, t) => {
+      const R = O.schepen.filter((a) => a.wat === "robot" && a.slot);
+      if (O.w.eens("boot", OT.kring - 1.5)) O.roep("OPNIEUW OPGESTART", R[0].x, R[0].y - 34, 12, "#8FD3FF");
+      if (O.w.eens("hallo", OT.blij)) O.roep("HALLO WERELD ♥", R[0].x, R[0].y - 34, 14, "#8FD3FF");
+    },
+  },
+};
+for (const [k, V] of Object.entries(OORLOGEN)) AVONTUREN[k] = { naam: V.naam, nodig: V.nodig || "", zeldzaam: true, scherm: true, schieten: true, oorlog: true, maak: (w) => (V.kan && !V.kan(w) ? null : oorlog(w, V)) };
 const TAFEREEL = { ...BEZOEKERS, ...ONTMOETINGEN, ...EASTEREGG, ...Object.fromEntries(Object.entries(AVONTUREN).map(([k, x]) => [k, x.maak])) };
 const BEZOEKNAAM = [["astronaut", "Astronaut"], ["shuttle", "Spaceshuttle"], ["satelliet", "Satelliet"], ["ufo", "Ufo"], ["scooter", "Vriendelijke alien"], ["roodjes", "Boze aliens"], ["inktvis", "Inktvis"], ["wacht", "Ruimtewacht"], ["vlinder", "Nachtvlinder"], ["jagers", "Komeetjagers"]];
 const ONTMOETNAAM = [["redding", "Astronaut gered"], ["bescherming", "De Nachtvlinder beschermd"], ["satellietjacht", "Satellietjacht"], ["lift", "SOS: een lift"], ["plagen", "SOS: geplaagd"], ["bijdraaien", "Boze alien draait bij"], ["ontvoering", "Satelliet ontvoerd"], ["zwaaien", "Zwaaien naar elkaar"], ["vuurwerk", "Vuurwerk"]];
@@ -2472,6 +3189,183 @@ pre{margin:0;padding:12px;border-radius:10px;background:#221A08;white-space:pre-
 @media (prefers-reduced-motion:reduce){.tel .lavel,.tel .zijvel{transition:none}}
 `;
 
+// ------------------------------------------------------------------ taal
+// De bron is Nederlands. In het Engels gaat elke tekst die in beeld komt langs deze lijst. Wat iemand zelf invult
+// (namen, teksten voor Trinity, entiteiten) blijft zoals het is.
+const EN = {
+  // Hemellichamen, momenten en keuzes
+  Ochtend: "Morning", Middag: "Afternoon", Avond: "Evening", Nacht: "Night", Bezoek: "Visitors", Logboek: "Log", Begroetingen: "Greetings",
+  ma: "Mon", di: "Tue", wo: "Wed", do: "Thu", vr: "Fri", za: "Sat", zo: "Sun",
+  "Zon · begin van het moment": "Sun · start of the moment", "Nevel · keuze": "Nebula · choice", "Planeet · gegevens": "Planet · data", "Ster · wat Trinity zegt": "Star · what Trinity says", "Ster · Trinity zegt": "Star · Trinity says", "Einde · waar Trinity spreekt": "End · where Trinity speaks",
+  "Zwart gat": "Black hole", Supernova: "Supernova", "Zwart gat · één speaker": "Black hole · one speaker", "Supernova · alle speakers": "Supernova · all speakers", "Alle speakers": "All speakers", "alle speakers": "all speakers", Wandtablet: "Wall tablet", wandtablet: "wall tablet",
+  Weer: "Weather", "Zon en boiler": "Sun and boiler", Verbruik: "Energy use", Herkomst: "Coming from", Planten: "Plants", Sensoren: "Sensors", Meldingen: "Notifications", "Eigen entiteiten": "Own entities", "Eigen planeet": "Own planet",
+  Groet: "Greeting", Weerbericht: "Weather report", "Weer voor een kind": "Weather for a child", Vrolijk: "Cheerful", "Zon-advies": "Solar advice", "Energie vorige week": "Energy last week", "Verbruik vertellen": "Tell energy use", "Meldingen voorlezen": "Read notifications", "Waar vandaan": "Where from", Idee: "Idea", Thee: "Tea", Grapje: "Joke", "Hoe was je dag": "How was your day", "Welkom gast": "Welcome guest", Ster: "Star", Leeg: "Empty", "Zelf geschreven": "Written by you", Einde: "End",
+  Opgestaan: "Got up", Thuiskomst: "Coming home", "Naar bed": "Going to bed", Mededeling: "Message", Boodschap: "Message", "Planten vertellen": "Tell about plants", "Sensoren leeg": "Sensors low", "Welterusten": "Good night",
+  "Wie?": "Who?", "Welke dag?": "Which day?", "Waar vandaan?": "Where from?", Kans: "Chance", Dag: "Day",
+  Wit: "White", Blauw: "Blue", Geel: "Yellow", Rood: "Red", Groen: "Green", Paars: "Purple",
+  Fonkelster: "Twinkle star", "Stralende ster": "Radiant star", "Pulsar (stelt een vraag)": "Pulsar (asks a question)", Komeet: "Comet", Sterrenhoop: "Star cluster", Wolkenbanden: "Cloud bands", Ring: "Ring", "Met maantje": "With a moon", "Twee maantjes": "Two moons", "Wolken en land": "Clouds and land", Kraters: "Craters", Stippenring: "Dotted ring", Vlindernevel: "Butterfly nebula", Ringnevel: "Ring nebula", Zuilennevel: "Pillar nebula", Spiraalnevel: "Spiral nebula",
+  // Lijst en kop
+  Eigen: "Own", "Sleep naar de hemel, of klik. Welke soort het precies is, kies je daarna bovenaan bij de gegevens. Verbind door vanaf het bolletje naast een hemellichaam te slepen.": "Drag to the sky, or click. You then choose the exact kind at the top of the details. Connect by dragging from the dot next to a body.",
+  "Een ster of planeet die je bewaart als eigen, staat hier.": "A star or planet you save as your own appears here.", "Uit de lijst halen": "Remove from the list",
+  "Trinity · sterrenstelsel": "Trinity · galaxy", TRINITY: "TRINITY", Persoon: "Person", Gast: "Guest", Opslaan: "Save", "Opslaan •": "Save •", Proef: "Test", "Stop proef": "Stop test", Proefbegroeting: "Test greeting", Menu: "Menu", Moment: "Moment", "Nieuw moment": "New moment", "Persoon en instellingen": "Person and settings", "⚙ Instellingen": "⚙ Settings", Instellingen: "Settings", "⤢ Passend": "⤢ Fit", "Hemellichaam toevoegen": "Add a body", Lijst: "List", Details: "Details", "Sleep naar een ander hemellichaam om te verbinden": "Drag to another body to connect", "Tik waar": "Tap where", "naartoe gaat": "should go", Stop: "Stop",
+  // Details
+  Naam: "Name", Vorm: "Shape", Kleur: "Colour", "Welke gegevens": "Which data", "Kiezen op": "Choose by", "Soort einde": "Kind of end", Voorbeeldtekst: "Example text", "Verbind met…": "Connect to…", Weghalen: "Remove", Lijn: "Line", "Lijn weghalen": "Remove line", Als: "If", Eenvoudig: "Simple", Code: "Code",
+  "Wat Trinity zegt": "What Trinity says", "Reservetekst (als Trinity niet antwoordt)": "Fallback text (if Trinity does not answer)", Reservetekst: "Fallback text", "Dagen (leeg = elke dag)": "Days (empty = every day)", Vanaf: "From", Tot: "Until", "Kans %": "Chance %",
+  "Stelt een vraag (dan luistert de tablet even)": "Asks a question (the tablet then listens briefly)", "Nooit luisteren na deze ster": "Never listen after this star", "Opties, één per regel (Trinity krijgt er één als {{ keuze }})": "Options, one per line (Trinity gets one as {{ keuze }})", "Bewaar als eigen": "Save as own",
+  "Entiteit invoegen (de stand, met eenheid)": "Insert an entity (its state, with unit)", "Alleen als (leeg = altijd)": "Only if (empty = always)", "Voorwaarde weghalen": "Remove condition", "Zoek een entiteit…": "Search an entity…", "+ Entiteit": "+ Entity", "Entiteit weghalen": "Remove entity", "Entiteiten, elk met een kort woord": "Entities, each with a short word", woord: "word",
+  "Deze ster gebruikt als-dan; dat zie je beter bij Code.": "This star uses if-then; you see that better under Code.", "Er komen nog geen lijnen uit deze nevel.": "No lines leave this nebula yet.",
+  "Je hebt de tekst van deze ster zelf aangepast. Wil je die vervangen door het voorbeeld?": "You changed the text of this star yourself. Replace it with the example?", Vervangen: "Replace", "Laat staan": "Keep it",
+  is: "is", "is niet": "is not", "hoger dan": "higher than", "lager dan": "lower than",
+  "De naam van een persoon, meerdere met komma's. * = iedereen anders.": "The name of a person, several with commas. * = everyone else.", "Dagen, zoals za,zo. * = de andere dagen.": "Days, like sat,sun. * = the other days.", "Een percentage, zoals 33. * = de andere keer.": "A percentage, like 33. * = the other times.", "Een plek (zoals curium), een label (label:werk) of geen. * = de rest.": "A place (like curium), a label (label:werk) or none. * = the rest.",
+  "Klik op een hemellichaam om het aan te passen. Sleep om te verplaatsen. Trek vanaf het bolletje naast een hemellichaam een lijn naar een ander, of kies": "Click a body to change it. Drag to move it. Draw a line from the dot next to a body to another one, or choose",
+  "De route begint bij de zon en volgt alle lijnen; wat hoger in de hemel staat, komt eerst. Een nevel kiest: alleen de lijnen met de voorwaarde die past, doen mee. Sterren die meedoen, maken samen de opdracht voor Trinity. Een zwart gat spreekt op één speaker, een supernova op alle. Bij meer eindes spreekt Trinity overal tegelijk.": "The route starts at the sun and follows every line; what is higher in the sky comes first. A nebula chooses: only lines whose condition matches take part. The stars on the route together make the assignment for Trinity. A black hole speaks on one speaker, a supernova on all. With several ends Trinity speaks everywhere at once.",
+  "Dit is een eigen moment.": "This is a moment of your own.", "Dit sterrenbeeld is met de hand aangepast.": "This constellation was changed by hand.", "Dit is het basisvoorbeeld; het volgt de personen in de instellingen tot je het aanpast.": "This is the basic example; it follows the persons in the settings until you change it.", "Moment aanpassen": "Change moment",
+  "Volume tijdens de begroeting": "Volume during the greeting", "Volume aanpassen": "Set the volume", Volume: "Volume", "Volume daarna": "Volume afterwards", "Uit geheugen (zoals het was)": "From memory (as it was)", "Zelf ingesteld": "Set by you", "Zo laten": "Leave it",
+  "Geldt voor alle speakers aan het einde van de lijnen. Een zwart gat zet het volume daarna terug zoals het was. De wandtablet gebruikt zijn eigen volume uit de Trinity-app.": "Applies to all speakers at the end of the lines. A black hole then puts the volume back as it was. The wall tablet uses its own volume from the Trinity app.",
+  "Een supernova heeft geen geheugen. Het volume tijdens de begroeting stel je in bij de zon.": "A supernova has no memory. You set the volume during the greeting at the sun.", "Trinity spreekt op": "Trinity speaks on", "Trinity spreekt tegelijk op:": "Trinity speaks at the same time on:", "nog geen enkele speaker": "no speakers yet", "Speakers kiezen": "Choose speakers",
+  "Alleen de wandtablet laat de visual zien en kan na een vraag luisteren.": "Only the wall tablet shows the visual and can listen after a question.", "Volume daarna: uit het geheugen, dus zoals deze speaker stond.": "Volume afterwards: from memory, so as this speaker was.", "Wil je op meer speakers tegelijk? Zet er een tweede einde bij en trek daar ook een lijn naartoe.": "Want several speakers at once? Add a second end and draw a line to it as well.",
+  // Proef
+  "Opdracht voor Trinity": "Assignment for Trinity", "Uitspreken op": "Speak on", "Zoals de eindes van de route": "Like the ends of the route", "Laat horen": "Play it", "Sluit proef": "Close test",
+  // Instellingen
+  Klaar: "Done", "Wandtablet (waar Trinity op gewekt wordt en de visual toont)": "Wall tablet (where Trinity wakes up and shows the visual)", "Kies een tablet": "Choose a tablet",
+  "Hetzelfde als Settings › Devices & services › Trinity Begroeting › Configure › General › Wall tablet. Na een wijziging laadt de integratie even opnieuw.": "The same as Settings › Devices & services › Trinity Begroeting › Configure › General › Wall tablet. After a change the integration reloads briefly.",
+  "Geen Trinity-tablet gevonden. Kijk in Settings › Devices & services › Trinity of de tablet daar staat.": "No Trinity tablet found. Check Settings › Devices & services › Trinity for the tablet.",
+  "Hierop spreekt Trinity als een lijn eindigt in een supernova. Vink geen speakergroep aan samen met de speakers die erin zitten.": "Trinity speaks on these when a line ends in a supernova. Do not tick a speaker group together with the speakers in it.",
+  Taal: "Language", "Taal van dit paneel": "Language of this panel", Nederlands: "Nederlands", English: "English", "Zoals Home Assistant": "Same as Home Assistant", "Geldt voor de menu's, het logboek en de animaties. Trinity zelf blijft Nederlands praten, met jouw teksten.": "Applies to the menus, the log and the animations. Trinity herself keeps speaking Dutch, with your texts.",
+  Weergave: "Display", "Wat je hier verandert, zie je meteen in de hemel.": "What you change here shows in the sky right away.", Hemel: "Sky", "Bewegende sterren": "Moving stars", "Drie lagen sterren schuiven langzaam.": "Three layers of stars drift slowly.", "Ademende nevels": "Breathing nebulas", "De nevelwolken worden langzaam helderder en zachter.": "The clouds slowly brighten and soften.", "Vallende sterren": "Shooting stars", "Ongeveer eens per minuut schiet er een ster langs.": "About once a minute a star shoots past.", "Twinkelende sterren": "Twinkling stars", "Losse sterren twinkelen zachtjes.": "Single stars twinkle softly.", "Draaiende Trinity": "Turning Trinity", "Het sterrenstelsel van Trinity draait in de verte.": "Trinity's galaxy turns in the distance.",
+  Bezoekers: "Passers-by", "Af en toe komt er iets langs: een astronaut, een alien, de Nachtvlinder, de Komeetjagers…": "Now and then something passes: an astronaut, an alien, the Night Moth, the Comet Hunters…", Ontmoetingen: "Encounters", "Heel soms beleven de bezoekers iets met elkaar: een redding, een aanval, een lift…": "Once in a while they meet: a rescue, an attack, a ride…", Schieten: "Shooting", "De Komeetjagers en de boze aliens mogen schieten.": "The Comet Hunters and the angry aliens may shoot.", "Interactie met je sterrenbeeld": "Interaction with your constellation", "Soms beleven ze iets met je planeten, sterren en lijnen. Je sterrenbeeld zelf verandert daar nooit van.": "Sometimes they do things with your planets, stars and lines. Your constellation itself never changes.",
+  "Laat er een zien": "Show one", "Verras me": "Surprise me", "Met je sterrenbeeld": "With your constellation", Afspelen: "Play", Hemellichamen: "Bodies", "Bewegende keuzenevels": "Moving choice nebulas", "Het gas schuift langzaam en de kern gloeit.": "The gas drifts slowly and the core glows.", "Draaiende planeten": "Turning planets", "Wolken schuiven, maantjes draaien rond, ringen kantelen.": "Clouds drift, moons circle, rings tilt.", "Fonkelende sterren": "Sparkling stars", "Sterren fonkelen, pulsars zwaaien, kometen flakkeren.": "Stars sparkle, pulsars sweep, comets flicker.", "Bewegend einde": "Moving end", "Het zwart gat draait, de supernova pulseert.": "The black hole spins, the supernova pulses.", "Lopende proefroute": "Running test route", "De stippellijn loopt mee tijdens een proefbegroeting.": "The dotted line runs along during a test greeting.", Zuinig: "Economical", 'Volg "minder beweging"': 'Follow "reduce motion"', "Staat dat aan op het apparaat, dan staat de hemel stil.": "If the device has it on, the sky stands still.", "Snelheid van de hemel": "Speed of the sky", Rustig: "Calm", Levendig: "Lively", "Alles aan": "Everything on", "Alles stil": "Everything still", "De hemel beweegt alleen als dit paneel open is; het werk doet de grafische kaart.": "The sky only moves while this panel is open; the graphics card does the work.",
+  "Terug naar het basisvoorbeeld, gemaakt uit de personen en hun onderwerpen. Je eigen wijzigingen aan dit moment zijn dan weg.": "Back to the basic example, made from the persons and their topics. Your own changes to this moment are lost.", "Herstellen…": "Restore…", "Ja, herstellen": "Yes, restore", "Toch niet": "Never mind",
+  // Eigen momenten
+  "Eigen moment": "Own moment", "Hoe heet het?": "What is it called?", Lunch: "Lunch", "Begint met": "Starts with", Opstaan: "Getting up", Thuiskomen: "Coming home", "Een entiteit verandert": "An entity changes", "Een vaste tijd": "A fixed time",
+  "Telefoon van de lader, dan beweging, en alarm uit als het aan stond. Gaat in deze tijd voor Ochtend.": "Phone off the charger, then motion, and alarm off if it was on. Takes priority over Morning during this time.", "Alarm uit met een eigen code, of thuis via de telefoon, dan een deur, dan beweging. Gaat in deze tijd voor Middag en Avond.": "Alarm off with an own code, or home by phone, then a door, then motion. Takes priority over Afternoon and Evening during this time.", "Het alarm gaat op Thuis terwijl de telefoon aan de lader ligt. Gaat in deze tijd voor Nacht.": "The alarm is set to Home while the phone is charging. Takes priority over Night during this time.", "Bijvoorbeeld de wasmachine wordt klaar, of er gaat een deurbel.": "For example the washing machine is done, or a doorbell rings.", "Trinity vertelt het op deze tijd aan wie er thuis is.": "Trinity tells it at this time to whoever is home.",
+  Entiteit: "Entity", "Hoe verandert hij": "How does it change", wordt: "becomes", "is niet meer": "is no longer", "komt boven": "rises above", "zakt onder": "drops below", "verandert (elke keer)": "changes (every time)", Waarde: "Value", klaar: "done", Tijd: "Time", Van: "From", Dagen: "Days", "Voor wie (niets gekozen = wie er thuis is)": "For whom (nothing chosen = whoever is home)", "Hoe vaak": "How often", "Eén keer per dag per persoon": "Once a day per person", "Elke keer": "Every time", "Vervalt als er muziek speelt": "Skipped when music is playing", "Luisteren na een vraag (wandtablet)": "Listen after a question (wall tablet)", "Moment bewaren": "Save moment", "Moment maken": "Create moment", Annuleren: "Cancel", "Moment weggooien…": "Delete moment…", "Ja, weggooien": "Yes, delete",
+  // Bezoek
+  "+ Bezoek": "+ Visitor", "Verwacht bezoek": "Expected visitors", "Nieuw bezoek": "New visitor", Aan: "On", "Wie komt er?": "Who is coming?", Kim: "Kim", "Wat moet Trinity overbrengen?": "What should Trinity pass on?", "Kim komt Leila uitlaten. Bedank haar en zeg dat de riem in de gang hangt.": "Kim comes to walk Leila. Thank her and say the leash hangs in the hallway.", "+ Nog een boodschap": "+ Another message", "Boodschap weghalen": "Remove message", "Trinity vertelt het in eigen woorden. Bij meer boodschappen wisselt ze af. Zet er geen codes in, of hoe lang jullie weg zijn.": "Trinity tells it in her own words. With several messages she alternates. Do not include codes, or how long you are away.",
+  "Wanneer?": "When?", "Eén dag": "One day", "Vaste dagen": "Fixed days", Periode: "Period", "Eerste dag": "First day", "Laatste dag": "Last day", "Alleen op (niets gekozen = elke dag)": "Only on (nothing chosen = every day)", "Op deze dagen": "On these days", "Hele dag": "All day", Tussen: "Between", en: "and", "Hoe vaak?": "How often?", "Eén keer per dag": "Once a day", "Elk bezoek": "Every visit", "Terugkomen binnen anderhalf uur, bijvoorbeeld van een rondje met de hond, telt niet als nieuw bezoek.": "Coming back within an hour and a half, for example after walking the dog, does not count as a new visit.", "Daarna gaat het volume terug zoals het was.": "Afterwards the volume goes back as it was.", "Stuur mij een melding als het bezoek binnen is": "Notify me when the visitor is inside", "Kies bij": "Choose a phone at", "nog een telefoon.": "first.", "Meldingen naar": "Notifications to",
+  Bewaren: "Save", Sluiten: "Close", "Weggooien…": "Delete…", "Proef ·": "Test ·", "Als Trinity niet antwoordt": "If Trinity does not answer", "Nog niemand. Verwacht je iemand als jullie er niet zijn, bijvoorbeeld om de hond uit te laten? Dan begroet Trinity die persoonlijk.": "Nobody yet. Expecting someone while you are away, for example to walk the dog? Trinity greets them personally.",
+  "Zo herkent Trinity bezoek": "How Trinity recognises visitors", "Het is binnen de tijd die je opgeeft.": "It is within the time you give.", "Niemand van jullie is thuis.": "None of you is home.", "Er gaat een deur open.": "A door opens.", "Het alarm gaat uit met de gastencode.": "The alarm is turned off with the guest code.", "Er is beweging binnen.": "There is motion inside.", "Gastencode (de naam in Alarmo)": "Guest code (its name in Alarmo)", gast: "guest", "Kies een code": "Choose a code", "Beweging in": "Motion in", "Geen bewegingssensoren gevonden.": "No motion sensors found.", "Geen telefoon gekozen": "No phone chosen",
+  "Er is geen alarm ingesteld. Kies het in Settings › Devices & services › Trinity Begroeting › Configure › General.": "No alarm is set. Choose it in Settings › Devices & services › Trinity Begroeting › Configure › General.", "Er zijn geen deursensoren ingesteld. Kies ze in Settings › Devices & services › Trinity Begroeting › Configure › Sensors.": "No door sensors are set. Choose them in Settings › Devices & services › Trinity Begroeting › Configure › Sensors.", "Kies hieronder eerst de gastencode, anders herkent Trinity het bezoek niet.": "First choose the guest code below, otherwise Trinity does not recognise the visitor.", "Herstart Home Assistant om Bezoek te gebruiken.": "Restart Home Assistant to use Visitors.",
+  "wordt nu verwacht": "expected now", gepland: "planned", voorbij: "past", uit: "off", begroet: "greeted",
+  // Logboek
+  Vandaag: "Today", "Alle dagen": "All days", Iedereen: "Everyone", Vernieuw: "Refresh", Kopieer: "Copy", wacht: "waiting", overgeslagen: "skipped", fout: "error", gebeurtenis: "event", "Nog niets gebeurd op deze dag.": "Nothing happened on this day yet.",
+  // Meldingen en fouten
+  "Hierin wordt geschoten. Zet Schieten aan om dit te zien.": "This one has shooting. Turn on Shooting to see it.", "Dit kan nu niet.": "Not possible right now.", 'Dit apparaat vraagt om minder beweging. Zet "Volg minder beweging" uit om bezoekers te zien.': 'This device asks for less motion. Turn off "Follow reduce motion" to see passers-by.', "Moment weggegooid": "Moment deleted", "Moment bewaard": "Moment saved", "Een lijn kan niet naar de zon: daar begint het moment.": "A line cannot go to the sun: the moment starts there.", "Dit is het einde: daar komt geen lijn uit.": "This is the end: no line leaves it.", "De zon blijft: daar begint het moment.": "The sun stays: the moment starts there.", "Wandtablet gekozen. De integratie laadt even opnieuw.": "Wall tablet chosen. The integration reloads briefly.", "Er is niets veranderd.": "Nothing has changed.", Opgeslagen: "Saved", Uitgesproken: "Spoken", "Bezoek weggegooid": "Visitor deleted", "Bezoek bewaard": "Visitor saved", "Trinity bedenkt wat ze zegt…": "Trinity is thinking of what to say…", "Gekopieerd. Plak het in het gesprek met Claude.": "Copied. Paste it into the chat with Claude.", "Kopiëren lukte niet in deze browser.": "Copying failed in this browser.",
+  "Vul in wie er komt.": "Enter who is coming.", "Schrijf een boodschap.": "Write a message.", "Vul in tussen welke tijden het bezoek komt.": "Enter between which times the visitor comes.", "De eindtijd moet na de begintijd liggen.": "The end time must be after the start time.", "Kies een dag.": "Choose a day.", "Kies op welke dagen het bezoek komt.": "Choose on which days the visitor comes.", "Kies de eerste en de laatste dag.": "Choose the first and the last day.", "De laatste dag ligt voor de eerste dag.": "The last day is before the first day.", "Die speaker bestaat niet (meer). Kies een andere.": "That speaker does not exist (any more). Choose another one.", "Dit bezoek is al voorbij. Kies een nieuwe dag, of zet het uit.": "This visit is already over. Choose a new day, or turn it off.",
+  "Geef het moment een naam.": "Give the moment a name.", "Kies waarmee het moment begint.": "Choose what starts the moment.", "Kies een tijd.": "Choose a time.", "Vul in van hoe laat tot hoe laat het moment geldt.": "Enter from when until when the moment applies.", "Van en tot mogen niet hetzelfde zijn.": "From and until cannot be the same.", "Kies een entiteit.": "Choose an entity.", "Kies hoe de entiteit moet veranderen.": "Choose how the entity should change.", "Bij hoger of lager dan moet de waarde een getal zijn.": "With higher or lower than, the value must be a number.", "Vul de stand van de entiteit in.": "Enter the state of the entity.", "Er moet minstens één einde zijn (zwart gat of supernova).": "There must be at least one end (black hole or supernova).", "Het volume van de zon moet tussen 0 en 100 liggen.": "The volume of the sun must be between 0 and 100.", "Trinity Begroeting is niet geladen.": "Trinity Begroeting is not loaded.",
+  // Animaties: namen
+  "Trinity is god": "Trinity is god", "Vrede: iedereen aanbidt haar": "Peace: everyone worships her", "Oorlog 1 · Burenruzie": "War 1 · Feuding neighbours", "Oorlog 2 · Het gestolen pakje": "War 2 · The stolen parcel", "Oorlog 3 · De reuzeninktvis": "War 3 · The giant squid", "Oorlog 4 · De kettingbotsing": "War 4 · The pile-up", "Oorlog 5 · Het zwarte gat op hol": "War 5 · The runaway black hole", "Oorlog 6 · Opstand van de satellieten": "War 6 · Rise of the satellites",
+  "Aanval op een planeet": "Attack on a planet", "Opgezogen door het zwarte gat": "Sucked into the black hole", "Botsing met een ster": "Collision with a star", "Te dicht bij de zon": "Too close to the sun", "Landing op een planeet": "Landing on a planet", "Slinger om een planeet": "Slingshot around a planet", "Verdwaald in de nevel": "Lost in the nebula", "Ster poetsen": "Polishing a star", "Koorddansen op een lijn": "Tightrope walk on a line", "De supernova op springen": "The supernova about to blow", "Inktvis knuffelt een planeet": "Squid hugs a planet", "Astronaut opgebeamd": "Astronaut beamed up", Verstoppertje: "Hide and seek", "Buren op twee planeten": "Neighbours on two planets", "Sterren aansteken": "Lighting the stars", Slalomrace: "Slalom race", "Pakketje bezorgen": "Parcel delivery", "Vissen in de nevel": "Fishing in the nebula", Zonnebaden: "Sunbathing",
+  Astronaut: "Astronaut", Spaceshuttle: "Space shuttle", Satelliet: "Satellite", Ufo: "Ufo", "Vriendelijke alien": "Friendly alien", "Boze aliens": "Angry aliens", Inktvis: "Squid", Ruimtewacht: "Space Patrol", Nachtvlinder: "Night Moth", Komeetjagers: "Comet Hunters", "Astronaut gered": "Astronaut rescued", "De Nachtvlinder beschermd": "The Night Moth protected", Satellietjacht: "Satellite chase", "SOS: een lift": "SOS: a ride", "SOS: geplaagd": "SOS: teased", "Boze alien draait bij": "Angry alien comes round", "Satelliet ontvoerd": "Satellite abducted", "Zwaaien naar elkaar": "Waving at each other", Vuurwerk: "Fireworks",
+  // Animaties: kreten
+  LA: "LA", LALA: "LALA", LALALA: "LALALA", TRA: "TRA", SOS: "SOS", GRR: "GRR", HA: "HA", OEPS: "OOPS", BOINK: "BOINK", "BOINK!": "BOINK!", TOINK: "TOINK", PLOP: "PLOP", "TING!": "TING!", OOOH: "AWWW", "GO!": "GO!", "HUH?": "HUH?",
+  "SORRY!": "SORRY!", "AU! AU!": "OW! OW!", "DANK JE!": "THANK YOU!", "HOERA!": "HOORAY!", "JOEHOE!": "WOOHOO!", "WOOOH!": "WHOOOA!", "TADAAA!": "TADAAA!", "WEG!": "RUN!", "POEF!": "POOF!", "HÉ! MIJN UFO!": "HEY! MY UFO!", "JIPPIE!": "YIPPEE!", "WAAR?": "WHERE?", HIHI: "HEE HEE", "KIEKEBOE!": "PEEKABOO!", "HOI BUUR!": "HI NEIGHBOUR!", "HALLO!": "HELLO!", "HÉ!": "HEY!", "GA WEG!": "GO AWAY!", "MIJN PLEK!": "MY SPOT!", "MOOI!": "LOVELY!", "BEET!": "GOT ONE!", "BAH, EEN LAARS": "UGH, A BOOT", "JAAA!": "YESSS!", "AAAH…": "AAAH…", "AU! HEET!": "OW! HOT!", "OOOH TRINITY": "OOOH TRINITY", STERRENVEGER: "STAR SWEEPER", "SCHOONGEVEEGD!": "ALL SWEPT UP!",
+  "GENOEG.": "ENOUGH.", "AANVAL!": "ATTACK!", "VUUR!": "FIRE!", "HELP!": "HELP!", "WIE SCHOOT ER?": "WHO SHOT THAT?", "MIJN SCHIP!": "MY SHIP!", "NIET OP MIJ!": "NOT AT ME!", "VERKEERDE PLANEET!": "WRONG PLANET!", "MAMA!": "MUMMY!", "NOG EEN KEER!": "AGAIN!", "WEGWEZEN!": "LET'S GO!", "AU!": "OW!", "OEI!": "UH-OH!",
+  "NEE, DE MIJNE!": "NO, MINE!", "PAK AAN!": "TAKE THAT!", "WIE DEED DAT?!": "WHO DID THAT?!", "SORRY, BUUR": "SORRY, NEIGHBOUR", "GEEF HIER!": "GIVE IT!", "VAN MIJ!": "MINE!", "PAK HEM!": "GET HIM!", "IK HEB HET!": "GOT IT!", "NEE, IK!": "NO, ME!", "WAT ZIT ERIN?": "WHAT'S IN IT?", "NIET SCHUDDEN!": "DON'T SHAKE IT!", "DIEF!": "THIEF!", "PAKKETJE!": "PARCEL!", "HA! VAN MIJ!": "HA! MINE!", "HOUD DE DIEF!": "STOP THIEF!", "HET WAS VOOR TRINITY!": "IT WAS FOR TRINITY!",
+  "WAT IS DAT?!": "WHAT IS THAT?!", "SCHIET OP DE ARMEN!": "SHOOT THE ARMS!", "HIJ HEEFT MIJN PLANEET!": "IT'S GOT MY PLANET!", "BAH, INKT!": "UGH, INK!", "TERUGTREKKEN!": "RETREAT!", "HIJ IS KIETELIG!": "IT'S TICKLISH!", "HUH, WIE DOET HET LICHT UIT?": "HUH, WHO TURNED OFF THE LIGHT?", "BLUB!!": "BLUB!!", "IK WILDE ALLEEN SPELEN": "I JUST WANTED TO PLAY",
+  "TOET!": "HONK!", "TUUT TUUT!": "BEEP BEEP!", "KIJK UIT!": "LOOK OUT!", "IK HAD VOORRANG!": "I HAD RIGHT OF WAY!", "MIJN BUMPER!": "MY BUMPER!", "RECHTS VLIEGEN!": "KEEP RIGHT!", "RIJBEWIJS?!": "LICENCE?!", "EVEN APPEN…": "JUST TEXTING…", "BOEM!": "BOOM!", "KLENG!": "CLANG!", "KRAK!": "CRACK!", "NA U": "AFTER YOU", "NEE, NA U": "NO, AFTER YOU", "IK STA EROP": "I INSIST", "SAMEN DAN?": "TOGETHER THEN?",
+  "HOU JE VAST!": "HOLD ON!", "HET ZUIGT!": "IT SUCKS!", "MIJN KOFFIE!": "MY COFFEE!", "VOL GAS!": "FULL THROTTLE!", "HET WERKT NIET!": "IT'S NOT WORKING!", "LAAT LOS!": "LET GO!", "IK WORD EEN SLIERT!": "I'M SPAGHETTI!", "WIE HEEFT HEM GEVOERD?": "WHO FED IT?", "NIET VOEREN? ACH, ÉÉNTJE…": "DO NOT FEED? OH, JUST ONE…", "GROMMM…": "GRRROWL…", BOERP: "BURP", PARDON: "PARDON",
+  "MENSEN GEVONDEN": "HUMANS FOUND", "UPDATE VERPLICHT": "UPDATE REQUIRED", "WEERSTAND IS ONLOGISCH": "RESISTANCE IS ILLOGICAL", "WACHTWOORD ONJUIST": "WRONG PASSWORD", "FOUT 404": "ERROR 404", "TREK DE STEKKER ERUIT!": "PULL THE PLUG!", "HEB JE HEM AL HERSTART?": "DID YOU TRY REBOOTING?", "PIEP PIEP": "BEEP BOOP", "BZZZT!": "BZZZT!", "SYSTEEM… START…": "SYSTEM… START…", "ALLES OPRUIMEN.": "CLEAN UP EVERYTHING.", "OPNIEUW OPGESTART": "REBOOTED", "HALLO WERELD ♥": "HELLO WORLD ♥",
+};
+const DAG_EN = { ma: "Mon", di: "Tue", wo: "Wed", do: "Thu", vr: "Fri", za: "Sat", zo: "Sun" };
+const dagenEn = (s) => s.replace(/\b(ma|di|wo|do|vr|za|zo)\b/g, (d) => DAG_EN[d]).replace("elke dag", "every day").replace("hele dag", "all day").replace(" t/m ", " to ");
+const PLANEETUITLEG_EN = {
+  "De plek met een label waar iemand vandaan komt, met de beschrijving van het label.": "The labelled place someone comes from, with the description of the label.",
+  "De voorspelling van vandaag en of het glad kan zijn.": "Today's forecast and whether it may be slippery.",
+  "Het verbruik van gisteren en vorige week, met het deel eigen zonnestroom.": "Energy use of yesterday and last week, with the share of own solar power.",
+  "Meldingen in Home Assistant en storingen die aan staan.": "Notifications in Home Assistant and active faults.",
+  "Planten met een probleem of die vandaag water nodig hebben.": "Plants with a problem or that need water today.",
+  "Sensoren die niet reageren of een bijna lege batterij hebben.": "Sensors that do not respond or have a low battery.",
+  "Zonnevoorspelling, basisverbruik en de boiler: wanneer kunnen apparaten op de zon.": "Solar forecast, base load and the boiler: when appliances can run on solar.",
+};
+const EN_VORM = [
+  [/^(.*) Sterren na deze planeet kunnen de gegevens gebruiken\.$/, (_, a) => `${PLANEETUITLEG_EN[a] || a} Stars after this planet can use the data.`],
+  [/^(\d\d:\d\d – \d\d:\d\d) · (.*)$/, (_, a, b) => `${a} · ${dagenEn(b)}`],
+  [/^(om \d\d:\d\d)(.*)$/, (_, a, b) => a.replace("om", "at") + dagenEn(b)],
+  [/^(.* · )?(\d\d:\d\d–\d\d:\d\d|hele dag)$/, (s) => dagenEn(s)],
+  [/^Het moment loopt van (.*) tot (.*)\. Tijden en dagen stel je in via (.*)\.$/, "The moment runs from $1 to $2. Set times and days in $3."],
+  [/^De route loopt van (.*) naar (.*)\.$/, "The route runs from $1 to $2."],
+  [/^Naar (.*)$/, "To $1"],
+  [/^Nu: (.*)\. Gebruik de stand zoals Home Assistant hem schrijft, bijvoorbeeld on of off\.$/, "Now: $1. Use the state as Home Assistant writes it, for example on or off."],
+  [/^Nu: (.*)$/, "Now: $1"],
+  [/^Nog niet gekozen: (.*) \(eerdere instelling\)$/, "Not chosen yet: $1 (earlier setting)"],
+  [/^Eerder ingesteld bij dit moment: (.*)$/, "Set earlier for this moment: $1"],
+  [/^Sterren na deze planeet gebruiken de waarden zo: kies eerst een entiteit en een woord\.$/, "Stars after this planet use the values like this: first choose an entity and a word."],
+  [/^Sterren na deze planeet gebruiken de waarden zo:$/, "Stars after this planet use the values like this:"],
+  [/^Proefroute · (.*)$/, "Test route · $1"],
+  [/^(.*) · luistert$/, "$1 · listens"],
+  [/^Laatst binnen: (.*)$/, "Last inside: $1"],
+  [/^(.*) inklappen$/, (_, a) => `Collapse ${a.toLowerCase().replace("lijst", "list")}`],
+  [/^(.*) uitklappen$/, (_, a) => `Expand ${a.toLowerCase().replace("lijst", "list")}`],
+  [/^(Ochtend|Middag|Avond|Nacht|.+) herstellen$/, (_, a) => `Restore ${EN[a] || a}`],
+  [/^(.*) is hersteld$/, (_, a) => `${EN[a] || a} is restored`],
+  [/^(.+) en (.+) worden soms tegelijk verwacht\. .*$/, "$1 and $2 are sometimes expected at the same time. They share the guest code, so Trinity greets the one with the shortest time."],
+  [/^Hiervoor moet er (.*) in beeld staan\. .*$/, (_, a) => `This needs ${NODIG_EN[a] || a} in view. Zoom out or choose another moment.`],
+  [/^Dat lukte niet: (.*)$/, "That failed: $1"], [/^Bewaren lukte niet: (.*)$/, "Saving failed: $1"], [/^Opslaan lukte niet: (.*)$/, "Saving failed: $1"], [/^Proef lukte niet: (.*)$/, "Test failed: $1"], [/^De speakers zijn niet bewaard: (.*)$/, "The speakers were not saved: $1"], [/^Tablet kiezen lukte niet: (.*)$/, "Choosing the tablet failed: $1"], [/^Herstellen lukte niet: (.*)$/, "Restoring failed: $1"], [/^Weergave bewaren lukte niet: (.*)$/, "Saving the display failed: $1"], [/^Logboek laden lukte niet: (.*)$/, "Loading the log failed: $1"],
+  [/^De naam (.*) is al in gebruik\.$/, "The name $1 is already in use."], [/^Er is al een moment (.*)\.$/, "There already is a moment $1."], [/^Dat is de code van (.*)\. .*$/, "That is the code of $1. Choose a separate code for guests."],
+  [/^NR (\d) WINT!$/, "NO. $1 WINS!"],
+];
+const NODIG_EN = { "een planeet": "a planet", "een zwart gat": "a black hole", "een ster": "a star", "de zon": "the sun", "een nevel": "a nebula", "een lijn die niet te steil loopt": "a line that is not too steep", "een supernova": "a supernova", "twee planeten": "two planets", "twee planeten bij elkaar": "two planets close together", "een lijn met twee sterren": "a line with two stars", "een lijn met drie hemellichamen": "a line with three bodies", "een hele lijn van de zon tot een einde": "a whole line from the sun to an end", "een ster met een nevel in de buurt": "a star with a nebula nearby" };
+// Zinsdelen van het logboek; lang en precies eerst.
+const EN_LOG = [
+  ["De begroetingen staan uit (schakelaar Begroetingen).", "Greetings are off (switch Greetings)."], ["begroetingen staan uit (schakelaar Begroetingen)", "greetings are off (switch Greetings)"], ["pauze staat aan", "pause is on"], ["Wacht nu:", "Waiting now:"],
+  ["maar er wordt nu niemand verwacht: gewone groet voor een gast", "but nobody is expected now: regular greeting for a guest"], [/maar (\S+) is thuis: gewone groet voor een gast/, "but $1 is home: regular greeting for a guest"], [/maar (\S+) is thuis: dit is geen verwacht bezoek/, "but $1 is home: this is not an expected visitor"], ["maar dit bezoek is al begroet", "but this visitor was already greeted"], ["geen melding gestuurd: kies eerst een telefoon bij Bezoek", "no notification sent: first choose a phone at Visitors"], ["het verwachte bezoek is voorbij en staat nu uit", "the expected visit is over and now off"], ["Het alarm stond niet aan, dus er was geen code nodig", "The alarm was not on, so no code was needed"],
+  ["alarm uit met de gastencode", "alarm off with the guest code"], ["deur, gastencode en beweging", "door, guest code and motion"], [/bezoek, verwacht (.*?): wacht op/, (_, a) => `visitor, expected ${dagenEn(a)}: waiting for`],
+  ["alarm uit buiten de tijden van opstaan en thuiskomen", "alarm off outside the times for getting up and coming home"], ["alarm uit, maar eerder vanochtend overgeslagen", "alarm off, but skipped earlier this morning"], ["alarm uit zonder code, maar niemand wacht op een ochtendgroet", "alarm off without a code, but nobody is waiting for a morning greeting"], [/alarm uit zonder code, maar niemand kwam de afgelopen (\d+) min thuis \(of die is al begroet\)/, "alarm off without a code, but nobody came home in the last $1 min (or was already greeted)"], [/alarm uit vanuit (\S+): daarbij hoort geen begroeting/, "alarm off from $1: no greeting belongs to that"], ["alarm uit met een andere code", "alarm off with another code"], ["alarm uit met de eigen code", "alarm off with the own code"], ["alarm op Thuis buiten de nacht", "alarm set to Home outside the night"], ["opgestaan, alarm uit", "got up, alarm off"], ["alarm uit, maar", "alarm off, but"], [", zonder code (telefoon of automatisering)", ", without a code (phone or automation)"], [", door ", ", by "],
+  [/in huis, maar het alarm staat aan \((.*?)\): wacht tot het uitgaat, uiterlijk/, "inside, but the alarm is on ($1): waiting for it to turn off, at the latest"], [/thuis, het alarm staat aan \((.*?)\): de begroeting komt bij het uitzetten/, "home, the alarm is on ($1): the greeting comes when it is turned off"],
+  [/geen ochtendgroet: opgestaan binnen (\d+) min na (.*?) \(die is om (.*?) opgestaan\)/, "no morning greeting: got up within $1 min after $2 (who got up at $3)"], ["eerder vanochtend al overgeslagen (vlak na een ander opgestaan)", "already skipped earlier this morning (got up right after someone else)"], ["al begroet vanochtend", "already greeted this morning"], ["opgestaan: wacht op beweging in woonkamer of keuken tot", "got up: waiting for motion in living room or kitchen until"], ["opgestaan en in huis", "got up and inside"], ["geen ochtendgroet:", "no morning greeting:"], ["geen nachtwens:", "no good-night wish:"], ["vannacht al een nachtwens gehad", "already had a good-night wish tonight"], ["telefoon niet aan de lader", "phone not on the charger"], ["telefoon van de lader", "phone off the charger"], ["geen laadsensor", "no charging sensor"],
+  [/samen thuis: kwam binnen (\d+) min na (.*?), alleen (.*?) wordt begroet/, "home together: came within $1 min after $2, only $3 is greeted"], ["weer van huis: geen begroeting meer voor de vorige thuiskomst", "left again: no greeting for the previous arrival"], ["kind: alleen begroet bij alarm uit met de eigen code", "child: only greeted when turning off the alarm with the own code"], ["thuis buiten de tijden voor thuiskomen: geen begroeting", "home outside the times for coming home: no greeting"], ["de tijd voor thuiskomen is voorbij: niet meer wachten op binnenkomst", "the time for coming home is over: no longer waiting"], ["deur open buiten de tijden voor thuiskomen: niet meer wachten", "door open outside the times for coming home: no longer waiting"], ["thuis: wacht tot er een deur opengaat (geen bewegingssensor)", "home: waiting for a door to open (no motion sensor)"], ["thuis: wacht tot er een deur opengaat", "home: waiting for a door to open"], ["thuis (geen deursensoren): op scherp tot", "home (no door sensors): ready until"], ["thuis sinds", "home since"], ["thuis, maar", "home, but"],
+  [/maar (\d+) min in (.*?): telt niet als plek \(minimaal (.*?) min\)/, "only $1 min at $2: does not count as a place (minimum $3 min)"], [/plek onthouden: (\d+) min in/, "place remembered: $1 min at"],
+  ["beweging, maar sinds de thuiskomst ging er (nog) geen deur open of de scherp-tijd is voorbij", "motion, but no door opened since coming home (yet), or the ready time is over"], [/geen beweging in woonkamer of keuken vóór (.*?): blijft wachten op de volgende deur/, "no motion in living room or kitchen before $1: keeps waiting for the next door"], ["op scherp tot", "ready until"], ["wacht op beweging in woonkamer of keuken", "waiting for motion in living room or kitchen"], [/geen begroeting: niet op tijd (.*?) \(wachtte tot (.*?)\)/, "no greeting: not in time $1 (waited until $2)"], ["geen begroeting: niet op tijd", "no greeting: not in time"], ["beweging in woonkamer of keuken", "motion in living room or kitchen"], ["beweging: begroeting start", "motion: greeting starts"], ["binnen na thuiskomst", "inside after coming home"], ["deur open na thuiskomst", "door open after coming home"], ["buiten de tijden of dagen van dit moment", "outside the times or days of this moment"], ["de vorige keer is nog bezig", "the previous time is still running"], ["entiteit veranderde", "entity changed"], ["er is niemand thuis", "nobody is home"], ["niet thuis:", "not home:"],
+  [/wacht (\d+) s tot de vorige begroeting op de tablet klaar is/, "waiting $1 s until the previous greeting on the tablet is done"], [/begroeting \((.*?)\) ging mis:/, "greeting ($1) went wrong:"], [/gast-code (.*?) is al begroet:/, "guest code $1 was already greeted:"], ["al begroet:", "already greeted:"],
+  ["wacht op een deur", "waiting for a door"], ["wacht op", "waiting for"], ["doorgegeven aan de wandtablet", "passed to the wall tablet"], ["uitgesproken op", "spoken on"], ["(reservetekst)", "(fallback text)"], ["overgeslagen: er speelt muziek op", "skipped: music is playing on"], ["overgeslagen:", "skipped:"], ["niet gesproken: geen wandtablet ingesteld", "not spoken: no wall tablet set"], ["niet gesproken: geen tekst-naar-spraak gevonden", "not spoken: no text-to-speech found"], ["niet gesproken: er zijn geen speakers aangevinkt bij Alle speakers", "not spoken: no speakers ticked at All speakers"], ["volume niet aangepast: het huidige volume is niet bekend", "volume not changed: the current volume is unknown"], ["terug naar", "back to"], [/fout op (\S+):/, "error on $1:"], ["fout:", "error:"], ["zegt nu niets", "says nothing now"], ["zoals ingesteld bij het moment", "as set for the moment"],
+  ["ochtendgroet", "morning greeting"], ["middaggroet", "afternoon greeting"], ["avondgroet", "evening greeting"], ["nachtgroet", "night greeting"], ["route:", "route:"], ["alarm uit", "alarm off"], ["de gastencode", "the guest code"], ["gastencode", "guest code"], ["een deur", "a door"], ["deur open", "door open"], ["beweging", "motion"], ["alle speakers", "all speakers"], ["wandtablet", "wall tablet"], [/^(.* · )?bezoek (\S+)$/, "$1visitor $2"], [/· ochtend$/, "· morning"], [/· middag$/, "· afternoon"], [/· avond$/, "· evening"], [/· nacht$/, "· night"],
+];
+let ENGELS = false;
+const kaal = (s) => s.replace(/\s+/g, " ").trim();
+function V(tekst) {
+  if (!ENGELS || typeof tekst !== "string") return tekst;
+  const k = kaal(tekst);
+  if (!k || !/[a-zà-ÿ]/i.test(k)) return tekst;
+  let uit = EN[k];
+  if (uit == null) for (const [re, naar] of EN_VORM) if (re.test(k)) {
+    uit = k.replace(re, naar);
+    break;
+  }
+  if (uit == null) {
+    window.__trinityOnvertaald?.add(k);
+    return tekst;
+  }
+  return tekst.match(/^\s*/)[0] + uit + tekst.match(/\s*$/)[0];
+}
+// Het logboek bestaat uit zinsdelen; die gaan een voor een.
+function vLog(tekst) {
+  if (!ENGELS) return tekst;
+  return EN_LOG.reduce((t, [re, naar]) => t.replace(re, naar), tekst);
+}
+const EIGEN_TEKST = ".lichaam .naam,.lichaam b,.als,pre,textarea,style,script,.ent,.treffers,.nt,.gast .wat b,.gast .letter,.kiesbalk b";
+const LOGTEKST = ".regel .tekst,.regel .wie,.wachtnu,.uitkomst,.bijdrage";
+const datumtaal = () => (ENGELS ? "en-GB" : "nl-NL");
+function vertaalBoom(wortel) {
+  const doe = (n) => {
+    const el = n.parentElement;
+    if (!el || !n.nodeValue.trim() || el.closest(EIGEN_TEKST)) return;
+    const nieuw = el.closest(LOGTEKST) ? vLog(n.nodeValue) : V(n.nodeValue);
+    if (nieuw !== n.nodeValue) n.nodeValue = nieuw;
+  };
+  if (wortel.nodeType === 3) return doe(wortel);
+  if (wortel.nodeType !== 1) return;
+  for (const el of [wortel, ...wortel.querySelectorAll("[title],[aria-label],[placeholder],optgroup")]) {
+    if (el.closest(".treffers")) continue;
+    for (const a of ["title", "aria-label", "placeholder", "label"]) if (el.hasAttribute(a)) {
+      const nieuw = V(el.getAttribute(a));
+      if (nieuw !== el.getAttribute(a)) el.setAttribute(a, nieuw);
+    }
+  }
+  const loper = document.createTreeWalker(wortel, NodeFilter.SHOW_TEXT);
+  while (loper.nextNode()) doe(loper.currentNode);
+}
+
 class TrinitySterrenhemel extends HTMLElement {
   constructor() {
     super();
@@ -2500,6 +3394,8 @@ class TrinitySterrenhemel extends HTMLElement {
       this.data = await this._hass.callWS({ type: "trinity_begroeting/lees" });
       this.sb = kloon(this.data.sterrenbeelden);
       this.w = this.data.weergave;
+      this._taal();
+      this._basisnamen();
       this.s.persoon = this.data.personen[0]?.naam || "Gast";
       this._bouw();
     } catch (fout) {
@@ -2509,7 +3405,41 @@ class TrinitySterrenhemel extends HTMLElement {
 
   // ------------------------------------------------------------------ opbouw
 
+  // De basisvoorbeelden krijgen hun namen in de gekozen taal; wat je zelf aanpaste blijft zoals het is.
+  _basisnamen() {
+    for (const m of Object.keys(this.sb)) {
+      if (this.data.aangepast[m] || this.gewijzigd.has(m) || !this.data.sterrenbeelden[m]) continue;
+      this.sb[m] = kloon(this.data.sterrenbeelden[m]);
+      for (const l of Object.values(this.sb[m].lichamen)) l.naam = V(l.naam);
+    }
+  }
+
+  _taal() {
+    const wil = this.w?.taal || "nl";
+    ENGELS = wil === "en" || (wil === "ha" && !(this._hass?.language || "nl").startsWith("nl"));
+    this._vertaler?.disconnect();
+    if (!ENGELS) return;
+    this._vertaler = new MutationObserver((lijst) => {
+      for (const m of lijst) m.type === "childList" ? m.addedNodes.forEach(vertaalBoom) : vertaalBoom(m.target);
+    });
+    this._vertaler.observe(this.shadowRoot, { subtree: true, childList: true, characterData: true });
+  }
+
+  // Een andere taal: het hele paneel opnieuw opbouwen. Wat je aan het doen was, blijft staan.
+  async _taalKiezen(taal) {
+    this.w.taal = taal;
+    this._avontuurStop();
+    this._verkeer?.stop();
+    this._verkeer = null;
+    this.disconnectedCallback();
+    this._taal();
+    this._basisnamen();
+    this._bouw();
+    await this._weergaveBewaar();
+  }
+
   _bouw() {
+    this._taal();
     const tw = [[12, 22], [44, 70], [70, 30], [86, 58], [30, 84], [58, 48]]
       .map(([x, y], i) => `<span class="tw" style="left:${x}%;top:${y}%;animation-delay:${(i * 0.6).toFixed(1)}s"></span>`)
       .join("");
@@ -2739,6 +3669,11 @@ class TrinitySterrenhemel extends HTMLElement {
       const uit = avontuur.length ? avontuur : !samen ? Object.keys(BEZOEKERS) : this.w.schieten && Math.random() < 1 / 6 ? Object.keys(EASTEREGG) : this._ontmoetingen();
       const keus = uit.length > 1 ? uit.filter((n) => n !== this._laatsteBezoeker) : uit;
       soort = een(keus);
+      // Trinity grijpt in: vanzelf met een oorlog vooraf, elke keer een andere.
+      if (soort === "trinity" && this.w.schieten) {
+        const o = Object.keys(OORLOGEN).filter((n) => n !== this._laatsteOorlog && this._ruimte().kan(n));
+        if (o.length) soort = this._laatsteOorlog = een(o);
+      }
     }
     this._laatsteBezoeker = soort;
     this._vliegen(soort);
@@ -2752,7 +3687,7 @@ class TrinitySterrenhemel extends HTMLElement {
   _avonturen(vanzelf) {
     const w = this._ruimte();
     return Object.entries(AVONTUREN)
-      .filter(([n, a]) => (this.w.schieten || !a.schieten) && !(vanzelf && a.zeldzaam && Math.random() > 0.3) && w.kan(n))
+      .filter(([n, a]) => !(vanzelf && a.oorlog) && (this.w.schieten || !a.schieten) && !(vanzelf && a.zeldzaam && Math.random() > 0.3) && w.kan(n))
       .map(([n]) => n);
   }
 
@@ -3001,8 +3936,8 @@ class TrinitySterrenhemel extends HTMLElement {
   }
 
   _speakerNaam(l) {
-    if (l.vorm === "supernova") return "Alle speakers";
-    const tabletNaam = () => (this.data.tablets || []).find((t) => t.id === this.data.tablet)?.naam || "Wandtablet";
+    if (l.vorm === "supernova") return V("Alle speakers");
+    const tabletNaam = () => (this.data.tablets || []).find((t) => t.id === this.data.tablet)?.naam || V("Wandtablet");
     const naam = (e) => (this.data.speakers || []).find((s) => s.entity_id === e)?.naam || e;
     if (l.speaker === "tablet") return tabletNaam();
     if (l.speaker) return naam(l.speaker);
@@ -3115,10 +4050,10 @@ class TrinitySterrenhemel extends HTMLElement {
   // De voorbeelden voor een ster. De groet verschilt per moment.
   _sterVoorbeeld(sleutel) {
     const d = this.data.sjablonen;
-    if (!sleutel) return { naam: "Ster", tekst: "", reserve: "", vorm: "fonkel", kleur: "wit" };
-    if (sleutel === "groet") return { naam: "Groet", tekst: d.groet[this.s.moment] || "", reserve: "", vorm: "straal", kleur: "geel" };
+    if (!sleutel) return { naam: V("Ster"), tekst: "", reserve: "", vorm: "fonkel", kleur: "wit" };
+    if (sleutel === "groet") return { naam: V("Groet"), tekst: d.groet[this.s.moment] || "", reserve: "", vorm: "straal", kleur: "geel" };
     const [vorm, kleur] = (d.uiterlijk || {})[sleutel] || ["fonkel", "wit"];
-    return { ...kloon(d.sterren[sleutel]), vorm: d.sterren[sleutel].vraag ? "pulsar" : vorm, kleur };
+    return { ...kloon(d.sterren[sleutel]), naam: V(d.sterren[sleutel].naam), vorm: d.sterren[sleutel].vraag ? "pulsar" : vorm, kleur };
   }
   _sterSoort(l) {
     const tekst = (l.tekst || "").trim();
@@ -3133,8 +4068,8 @@ class TrinitySterrenhemel extends HTMLElement {
   // Naam, vorm en kleur die bij een soort horen.
   _soortUiterlijk(soort, sleutel) {
     const d = this.data.sjablonen;
-    if (soort === "planeet") return { naam: sleutel === "eigen" ? "Eigen planeet" : d.planeten[sleutel], vorm: vormPlaneet({ bron: sleutel }), kleur: sleutel === "eigen" ? "paars" : undefined };
-    if (soort === "nevel") return { naam: d.nevels[sleutel], vorm: NEVELVORM[sleutel], kleur: NEVELKLEUR[sleutel] };
+    if (soort === "planeet") return { naam: V(sleutel === "eigen" ? "Eigen planeet" : d.planeten[sleutel]), vorm: vormPlaneet({ bron: sleutel }), kleur: sleutel === "eigen" ? "paars" : undefined };
+    if (soort === "nevel") return { naam: V(d.nevels[sleutel]), vorm: NEVELVORM[sleutel], kleur: NEVELKLEUR[sleutel] };
     const { naam, vorm, kleur } = this._sterVoorbeeld(sleutel === "zelf" ? "" : sleutel);
     return { naam, vorm, kleur };
   }
@@ -3433,7 +4368,7 @@ class TrinitySterrenhemel extends HTMLElement {
     else if (soort === "ster") l = { soort, ...this._sterVoorbeeld("") };
     else {
       const eerste = soort === "planeet" ? "weer" : "persoon";
-      l = { soort, naam: d[soort === "planeet" ? "planeten" : "nevels"][eerste], [soort === "planeet" ? "bron" : "keuze"]: eerste };
+      l = { soort, naam: V(d[soort === "planeet" ? "planeten" : "nevels"][eerste]), [soort === "planeet" ? "bron" : "keuze"]: eerste };
     }
     let id;
     do id = `${l.soort}_${Math.random().toString(36).slice(2, 7)}`;
@@ -3517,6 +4452,11 @@ class TrinitySterrenhemel extends HTMLElement {
       ${[{ entity_id: "tablet", naam: "Wandtablet" }, ...(this.data.speakers || [])].map((sp) => `<label class="dag"><input type="checkbox" data-allespeaker="${esc(sp.entity_id)}" ${(this.data.alle_speakers || []).includes(sp.entity_id) ? "checked" : ""}> ${esc(sp.naam)}</label>`).join("")}
     </div>
     <div class="kaart">
+      <h2>Taal</h2>
+      <label class="veld">Taal van dit paneel<select data-veld="taal">${[["nl", "Nederlands"], ["en", "English"], ["ha", "Zoals Home Assistant"]].map(([k, n]) => `<option value="${k}" ${(this.w.taal || "nl") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <div class="klein">Geldt voor de menu's, het logboek en de animaties. Trinity zelf blijft Nederlands praten, met jouw teksten.</div>
+    </div>
+    <div class="kaart">
       <h2>Weergave</h2>
       <div class="klein">Wat je hier verandert, zie je meteen in de hemel.</div>
       <div class="klein" style="color:#A9D4FF;font-weight:600">Hemel</div>
@@ -3529,7 +4469,7 @@ class TrinitySterrenhemel extends HTMLElement {
       ${this._schakel("ontmoetingen", "Ontmoetingen", "Heel soms beleven de bezoekers iets met elkaar: een redding, een aanval, een lift…")}
       ${this._schakel("schieten", "Schieten", "De Komeetjagers en de boze aliens mogen schieten.")}
       ${this._schakel("avonturen", "Interactie met je sterrenbeeld", "Soms beleven ze iets met je planeten, sterren en lijnen. Je sterrenbeeld zelf verandert daar nooit van.")}
-      <label class="veld">Laat er een zien<select data-veld="tafereel"><option value="">Verras me</option>${[["Met je sterrenbeeld", Object.entries(AVONTUREN).map(([k, a]) => [k, a.naam])], ["Ontmoetingen", ONTMOETNAAM], ["Bezoekers", BEZOEKNAAM]].map(([kop, l]) => `<optgroup label="${kop}">${l.map(([k, n]) => `<option value="${k}" ${this.s.tafereel === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</optgroup>`).join("")}</select></label>
+      <label class="veld">Laat er een zien<select data-veld="tafereel"><option value="">Verras me</option>${[["Trinity is god", Object.entries(AVONTUREN).filter(([, a]) => a.zeldzaam).map(([k, a]) => [k, a.naam])], ["Met je sterrenbeeld", Object.entries(AVONTUREN).filter(([, a]) => !a.zeldzaam).map(([k, a]) => [k, a.naam])], ["Ontmoetingen", ONTMOETNAAM], ["Bezoekers", BEZOEKNAAM]].map(([kop, l]) => `<optgroup label="${kop}">${l.map(([k, n]) => `<option value="${k}" ${this.s.tafereel === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</optgroup>`).join("")}</select></label>
       <div class="rij"><button class="knop" data-actie="laat-zien">Afspelen</button></div>
       <div class="klein" style="color:#C9B8FF;font-weight:600">Hemellichamen</div>
       ${this._schakel("gas", "Bewegende keuzenevels", "Het gas schuift langzaam en de kern gloeit.")}
@@ -3554,7 +4494,7 @@ class TrinitySterrenhemel extends HTMLElement {
   _proefkaart() {
     const p = this.s.proef;
     const stappen = (p.route || [])
-      .map((r, i) => `<div class="stap"><span class="nr">${i + 1}</span><span><b>${esc(r.naam)}</b> · ${esc(r.bijdrage || "")}</span></div>`)
+      .map((r, i) => `<div class="stap"><span class="nr">${i + 1}</span><span><b class="nt">${esc(r.naam)}</b> · <span class="bijdrage">${esc(r.bijdrage || "")}</span></span></div>`)
       .join("");
     return `<div class="kaart goud">
       <div class="rij" style="justify-content:space-between"><b style="color:#FFE2A0">Proefroute · ${esc(p.persoon)}</b><span class="klein">${esc(String(p.speaker || "").split(" + ").map((e) => (e.startsWith("media_player.") ? this._speakerNaam({ speaker: e }) : e)).join(" + "))}${p.luisteren ? " · luistert" : ""}</span></div>
@@ -3563,7 +4503,7 @@ class TrinitySterrenhemel extends HTMLElement {
       <div class="klein" style="color:#C9A867">Reservetekst</div><pre>${esc(p.reserve)}</pre>
       <label class="veld" style="color:#C9A867">Uitspreken op<select data-veld="proefspeaker"><option value="">Zoals de eindes van de route</option><option value="alle" ${this.s.proefSpeaker === "alle" ? "selected" : ""}>Alle speakers</option><option value="tablet" ${this.s.proefSpeaker === "tablet" ? "selected" : ""}>Wandtablet</option>${(this.data.speakers || []).map((sp) => `<option value="${esc(sp.entity_id)}" ${sp.entity_id === this.s.proefSpeaker ? "selected" : ""}>${esc(sp.naam)}</option>`).join("")}</select></label>
       <div class="rij"><button class="knop goud" data-actie="spreek">Laat horen</button><button class="knop" data-actie="proef">Sluit proef</button></div>
-      ${p.uitkomst && p.uitkomst !== "niet uitgesproken (proef)" ? `<div class="klein">${esc(p.uitkomst)}</div>` : ""}
+      ${p.uitkomst && p.uitkomst !== "niet uitgesproken (proef)" ? `<div class="klein uitkomst">${esc(p.uitkomst)}</div>` : ""}
     </div>`;
   }
 
@@ -3573,7 +4513,7 @@ class TrinitySterrenhemel extends HTMLElement {
       const lijn = sb.lijnen[this.s.lijn];
       const a = sb.lichamen[lijn.van], b = sb.lichamen[lijn.naar];
       const nevel = a?.soort === "nevel";
-      return `<div class="kaart"><div class="klein">Lijn</div><h2>${esc(a?.naam)} → ${esc(b?.naam)}</h2>
+      return `<div class="kaart"><div class="klein">Lijn</div><h2 class="nt">${esc(a?.naam)} → ${esc(b?.naam)}</h2>
         ${nevel ? `<label class="veld">Als<input type="text" data-lijnals="${this.s.lijn}" value="${esc(lijn.als ?? "*")}"></label><div class="klein">${NEVELHINT[a.keuze] || ""}</div>` : `<div class="klein">De route loopt van ${esc(a?.naam)} naar ${esc(b?.naam)}.</div>`}
         <div class="rij"><button class="knop rood" data-actie="verwijder">Lijn weghalen</button></div></div>`;
     }
@@ -3663,7 +4603,7 @@ class TrinitySterrenhemel extends HTMLElement {
       }
     }
     const kop = l.soort === "satelliet" ? EINDENAAM[l.vorm || "zwart_gat"] : l.naam || "";
-    return `<div class="kaart"><div class="klein">${SOORTNAAM[l.soort] || l.soort}</div><h2>${esc(kop)}</h2>${velden}
+    return `<div class="kaart"><div class="klein">${SOORTNAAM[l.soort] || l.soort}</div><h2 class="${l.soort === "satelliet" ? "" : "nt"}">${esc(kop)}</h2>${velden}
       <div class="rij">${l.soort !== "satelliet" ? '<button class="knop" data-actie="verbind-met">Verbind met…</button>' : ""}${l.soort !== "zon" ? '<button class="knop rood" data-actie="verwijder">Weghalen</button>' : ""}</div></div>`;
   }
 
@@ -3771,6 +4711,10 @@ class TrinitySterrenhemel extends HTMLElement {
     }
     if (t.dataset.veld === "proefspeaker") {
       this.s.proefSpeaker = t.value || null;
+      return;
+    }
+    if (t.dataset.veld === "taal") {
+      if (klaar) this._taalKiezen(t.value);
       return;
     }
     if (t.dataset.veld === "tafereel") {
@@ -4279,7 +5223,7 @@ class TrinitySterrenhemel extends HTMLElement {
   }
 
   _datumTekst(d) {
-    return d ? new Date(d + "T12:00").toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "short" }) : "";
+    return d ? new Date(d + "T12:00").toLocaleDateString(datumtaal(), { weekday: "short", day: "numeric", month: "short" }) : "";
   }
 
   _bezoekWanneer(b) {
@@ -4300,7 +5244,7 @@ class TrinitySterrenhemel extends HTMLElement {
       .sort(([, a], [, b]) => a.voorbij - b.voorbij || b.aan - a.aan || (a.datum || a.van_datum || "").localeCompare(b.datum || b.van_datum || ""))
       .map(([k, b]) => {
         const [tekst, kl] = stand(b);
-        return `<button class="gast ${f?.sleutel === k ? "aan" : ""} ${kl}" data-bzactie="open" data-k="${esc(k)}"><span class="letter">${esc(b.naam[0]?.toUpperCase())}</span><span class="wat"><b>${esc(b.naam)}</b><span>${esc(this._bezoekWanneer(b))}</span>${b.laatst ? `<span>Laatst binnen: ${esc(new Date(b.laatst).toLocaleString("nl-NL", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span>` : ""}</span><span class="stand">${tekst}</span></button>`;
+        return `<button class="gast ${f?.sleutel === k ? "aan" : ""} ${kl}" data-bzactie="open" data-k="${esc(k)}"><span class="letter">${esc(b.naam[0]?.toUpperCase())}</span><span class="wat"><b>${esc(b.naam)}</b><span>${esc(this._bezoekWanneer(b))}</span>${b.laatst ? `<span>Laatst binnen: ${esc(new Date(b.laatst).toLocaleString(datumtaal(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span>` : ""}</span><span class="stand">${tekst}</span></button>`;
       })
       .join("");
     const codes = [...new Set([...B.codes, ...(B.code ? [B.code] : [])])];
@@ -4350,7 +5294,7 @@ class TrinitySterrenhemel extends HTMLElement {
       <div class="rij"><button class="knop goud" data-bzactie="bewaar">Bewaren</button><button class="knop" data-bzactie="proef">Proef</button><button class="knop" data-bzactie="sluit">Sluiten</button>
         ${f.sleutel ? (this.s.bzWeg ? '<button class="knop rood" data-bzactie="weg-ja">Ja, weggooien</button><button class="knop" data-bzactie="weg-nee">Toch niet</button>' : '<button class="knop rood" data-bzactie="weg">Weggooien…</button>') : ""}</div>
       </div>
-      ${p ? `<div class="kaart goud"><b style="color:#FFE2A0">Proef · ${esc(f.naam)}</b><div class="klein" style="color:#C9A867">Opdracht voor Trinity</div><pre>${esc(p.opdracht)}</pre><div class="klein" style="color:#C9A867">Als Trinity niet antwoordt</div><pre>${esc(p.reserve)}</pre><div class="rij"><button class="knop goud" data-bzactie="spreek">Laat horen</button></div>${p.uitkomst.startsWith("niet uitgesproken (proef)") ? "" : `<div class="klein">${esc(p.uitkomst)}</div>`}</div>` : ""}`;
+      ${p ? `<div class="kaart goud"><b style="color:#FFE2A0">Proef · ${esc(f.naam)}</b><div class="klein" style="color:#C9A867">Opdracht voor Trinity</div><pre>${esc(p.opdracht)}</pre><div class="klein" style="color:#C9A867">Als Trinity niet antwoordt</div><pre>${esc(p.reserve)}</pre><div class="rij"><button class="knop goud" data-bzactie="spreek">Laat horen</button></div>${p.uitkomst.startsWith("niet uitgesproken (proef)") ? "" : `<div class="klein uitkomst">${esc(p.uitkomst)}</div>`}</div>` : ""}`;
   }
 
   _bezoekInvoer(t, klaar) {
@@ -4433,7 +5377,7 @@ class TrinitySterrenhemel extends HTMLElement {
     const el = this.shadowRoot.querySelector(".logboek");
     const log = this.log;
     const dagen = [...new Set([vandaag, ...log.dagen])].sort().reverse();
-    const dagNaam = (d) => (d === vandaag ? "Vandaag" : new Date(d + "T12:00").toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" }));
+    const dagNaam = (d) => (d === vandaag ? "Vandaag" : new Date(d + "T12:00").toLocaleDateString(datumtaal(), { weekday: "long", day: "numeric", month: "long" }));
     const personen = [...new Set([...this.data.personen.map((p) => p.naam), ...Object.values(this.data.bezoek?.bezoeken || {}).map((b) => b.naam)])];
     const wacht = log.kop.wacht_nu || [];
     const regels = log.regels

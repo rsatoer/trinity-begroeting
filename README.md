@@ -106,6 +106,12 @@ een hemellichaam; tik erop om het aan te passen in het venster dat omhoog schuif
 Verbinden gaat met **Verbind met…** en daarna een tik op het volgende hemellichaam. Persoon en instellingen staan
 onder **⋯**. Op een groter scherm klap je de lijst en de details in met de knopjes **‹** en **›**.
 
+### Taal
+
+In het tandwiel kies je bij **Taal** voor Nederlands, English of de taal van Home Assistant. Dat geldt voor de menu's,
+het logboek en de animaties. Namen en teksten van jezelf blijven zoals ze zijn, en Trinity blijft Nederlands praten. De
+gekopieerde tekst van het logboek is altijd Nederlands.
+
 ### Zoomen en ruimteverkeer
 
 Op een computer zoom je met het muiswiel en schuif je door de lege hemel te slepen; **Passend** gaat terug. Af en toe
@@ -116,6 +122,10 @@ Ook beleven ze iets met je eigen planeten, sterren en lijnen: een landing met vl
 koorddansen over een lijn, vissen in een nevel, ruziënde buren op twee planeten, een pakketje over je route, en heel
 soms de aanbidding van Trinity. Dat is alleen animatie: je sterrenbeeld verandert er nooit van, en zodra je iets
 aanklikt of versleept, stopt het. Alleen wat past bij wat er in beeld staat, komt langs.
+
+**Trinity is god** begint meestal met een oorlog. Er zijn er zes: burenruzie, het gestolen pakje, de reuzeninktvis, de
+kettingbotsing, het zwarte gat op hol en de opstand van de satellieten. Alles loopt uit de hand, tot Trinity ingrijpt en
+met een gouden golf alles herstelt. Staat **Schieten** uit, dan zie je alleen de vredige versie.
 
 In het tandwiel zet je **Bezoekers**, **Ontmoetingen**, **Interactie met je sterrenbeeld** en **Schieten** aan of
 uit. Bij **Laat er een zien** kies je zelf wat je wilt afspelen.
