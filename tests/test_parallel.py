@@ -119,3 +119,12 @@ async def test_supernova_alle_speakers(hass, entry, geluid, vraag, hass_ws_clien
     await client.send_json_auto_id({"type": f"{DOMAIN}/alle_speakers", "speakers": []})
     await client.receive_json()
     assert "geen speakers aangevinkt" in (await _proef(client, nova))["uitkomst"]
+
+
+def test_dagen_en_geen_in_het_engels() -> None:
+    n = {"soort": "nevel", "keuze": "dag"}
+    sb = _sb([("zon", "n"), ("n", "a", "sat,sun"), ("n", "b", "monday,3"), ("n", "c", "*")], n=n)
+    assert route(sb, _k()) == ["zon", "n", "b"]  # dag 0 is maandag
+    n["keuze"] = "herkomst"
+    sb = _sb([("zon", "n"), ("n", "a", "none"), ("n", "c", "*")], n=n)
+    assert route(sb, _k()) == ["zon", "n", "a"]

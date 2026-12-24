@@ -57,6 +57,7 @@ WEERGAVE_STANDAARD = {
     "schieten": True,
     "rm": True,
     "snelheid": "rustig",
+    "taal": "nl",  # nl, en of ha (zoals Home Assistant)
 }
 
 NEVELS = {
