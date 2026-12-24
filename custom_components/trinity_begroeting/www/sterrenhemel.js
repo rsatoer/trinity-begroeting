@@ -405,18 +405,30 @@ const KOMEETJAGER = (() => {
   return m;
 })();
 
-const ROESTSCHIP = (() => {
+// De Nachtvlinder: een slanke romp met vier uitklapbare zonnezeilen. `open` gaat van 0 (dicht) tot 1.
+function nachtvlinder(open) {
   const m = lichaam3d();
-  m.doos([125, 85, 60], 0, 0, 0, 64, 16, 18);
-  m.doos([165, 90, 50], -16, -13, 1, 20, 11, 15);
-  m.doos([95, 105, 90], 7, -12, -1, 22, 9, 16);
-  m.doos([150, 120, 75], 38, 2, 0, 14, 11, 12);
-  m.doos([110, 70, 55], 26, -15, 3, 11, 15, 9);
-  m.doos([80, 70, 70], -37, -3, 5, 12, 8, 7);
-  m.doos([80, 70, 70], -36, 5, -5, 10, 7, 7);
-  m.doos([170, 130, 80], -4, 10, 4, 24, 5, 8);
+  const snede = (x, r, p = 0.75) => Array.from({ length: 6 }, (_, i) => [x, r * p * Math.cos((i / 6) * 2 * Math.PI), r * Math.sin((i / 6) * 2 * Math.PI)]);
+  const delen = [[30, 5], [14, 9], [-18, 8], [-36, 4]].map(([x, r]) => snede(x, r));
+  const paars = [[92, 66, 150], [70, 48, 122], [112, 84, 172]], raam = [255, 226, 150];
+  for (let i = 0; i < 6; i++) {
+    const j = (i + 1) % 6;
+    m.vlak([200, 206, 224], [48, 0, 0], delen[0][i], delen[0][j]);
+    delen.slice(1).forEach((b, k) => m.vlak(k === 2 ? [175, 182, 205] : paars[(i + k) % 3], delen[k][i], b[i], b[j], delen[k][j]));
+  }
+  m.vlak([140, 220, 255], ...delen[3]);
+  // Lichtgevende raampjes op de flanken.
+  for (const z of [-1, 1]) for (let i = 0; i < 4; i++) m.doos(raam, 8 - i * 7, -1.5, z * 8.6, 3.4, 2, 1);
+  // Zeilen: ingeklapt liggen ze langs de romp naar achteren, open staan ze schuin als vleugels.
+  const o = 0.25 + open * 0.95;
+  for (const op of [-1, 1]) for (const z of [-1, 1]) {
+    const punt = (x, l) => [x - l * (1 - open) * 0.7, op * l * Math.sin(o) * 0.95, z * (6 + l * Math.cos(o) * 0.8)];
+    const [a, b] = op < 0 ? [6, -10] : [-12, -26], l = op < 0 ? 44 : 32;
+    m.vlak([150, 105, 215], punt(a, 0), punt(a - 4, l), punt((a + b) / 2 - 6, l * 0.62), punt((a + b) / 2, 0));
+    m.vlak([196, 200, 224], punt((a + b) / 2, 0), punt((a + b) / 2 - 6, l * 0.62), punt(b - 14, l * 0.8), punt(b, 0));
+  }
   return m;
-})();
+}
 
 function teken3d(c, m, rol, stamp, gier) {
   // In stapjes draaien, zoals toen een beeldje per keer.
@@ -534,29 +546,42 @@ const TEKEN = {
     c.fillStyle = "#A9B4C8";
     c.fillRect(-9.5, -5, 7, 13);
     rond(c, "#F2F5FA", 0, 2, 7, 8.5);
-    streep(c, "#F2F5FA", 4.4, [-5, -1], [-11, 5]);
+    streep(c, "#F2F5FA", 4.4, [-5, -1], a.nood ? [-11 + z * 0.4, -10] : [-11, 5]);
     streep(c, "#F2F5FA", 4.4, [5, -1], a.zwaai ? [11 + z * 0.4, -10] : [12, 3 + z]);
     c.fillStyle = "#E0574F";
     c.fillRect(-2.5, 1, 6, 3.4);
     rond(c, "#F2F5FA", 1, -10, 7.4);
     rond(c, "#22315A", 3, -10, 5, 4.6);
     rond(c, "rgba(255,255,255,.8)", 5, -12, 1.4, 1);
+    if (a.nood) {
+      if (t % 0.6 < 0.3) rond(c, "rgba(255,70,80,.35)", -1, -18, 6);
+      rond(c, t % 0.6 < 0.3 ? "#FF4B5A" : "#6E2A35", -1, -18, 2);
+    }
   },
   scooter(c, t, a = {}) {
+    // boos: 0 = vriendelijk groen, 1 = vijandig rood, ertussenin verkleurt hij.
+    const b = a.boos || 0, meng = (p, q) => `rgb(${p.map((x, i) => Math.round(tussen(x, q[i], b))).join(",")})`;
+    const lijf = meng([88, 179, 104], [196, 44, 58]), kop = meng([108, 203, 124], [232, 70, 82]), wagen = meng([230, 103, 168], [74, 62, 92]);
     for (let i = 0; i < 3; i++) rond(c, `rgba(150,255,170,${0.5 - i * 0.15})`, -21 - i * 6 - ((t * 20) % 6), 8, 2.6 - i * 0.6);
-    veeg(c, "#E667A8", "M-18 5 Q-14 0 -4 3 L10 3 Q14 -2 17 -4 L19 -2 Q16 8 10 11 L-14 11Z");
+    veeg(c, wagen, "M-18 5 Q-14 0 -4 3 L10 3 Q14 -2 17 -4 L19 -2 Q16 8 10 11 L-14 11Z");
     streep(c, "#7A3D66", 1.8, [15, -2], [11, -9]);
     rond(c, "#C7D4EA", -11, 13, 4, 2.4);
     rond(c, "#C7D4EA", 9, 13, 4, 2.4);
-    rond(c, "#58B368", -3, -3, 5.5, 7);
-    streep(c, "#58B368", 2.6, [0, -5], a.zwaai ? [6, -15 + Math.sin(t * 9) * 3] : [10, -8]);
-    rond(c, "#6CCB7C", -2, -14, 8.5, 6.5);
+    rond(c, lijf, -3, -3, 5.5, 7);
+    streep(c, lijf, 2.6, [0, -5], a.zwaai ? [6, -15 + Math.sin(t * 9) * 3] : [10, -8]);
+    rond(c, kop, -2, -14, 8.5, 6.5);
     for (const [i, x] of [-6.5, -1.5, 3.5].entries()) {
-      streep(c, "#6CCB7C", 1.4, [x, -18], [x * 1.25, -23 - (i === 1 ? 2 : 0)]);
+      streep(c, kop, 1.4, [x, -18], [x * 1.25, -23 - (i === 1 ? 2 : 0)]);
       rond(c, "#fff", x * 1.25, -24 - (i === 1 ? 2 : 0), 2.5);
       if (t % 3.1 > 0.14) rond(c, "#10202A", x * 1.25 + 0.8, -24 - (i === 1 ? 2 : 0), 1.1);
     }
-    streep(c, "#24603A", 1.1, [-5, -12], [-1.5, -10.5], [2.5, -12]);
+    if (b > 0.5) {
+      // Boze wenkbrauwen, en een grijns als hij lacht.
+      streep(c, "#4A0F18", 1.6, [-7, -17.5], [-2.6, -15.4]);
+      streep(c, "#4A0F18", 1.6, [4, -17.5], [-0.4, -15.4]);
+      if (a.lacht) veeg(c, "#4A0F18", "M-5.5 -13 L3 -13 Q-1 -7.6 -5.5 -13Z");
+      else streep(c, "#4A0F18", 1.2, [-5, -10.6], [-1.5, -12], [2.5, -10.6]);
+    } else streep(c, "#24603A", 1.2, [-5.5, -12.4], [-3, -10.8], [0, -10.8], [2.8, -12.4]);
   },
   inktvis(c, t) {
     for (let i = 0; i < 5; i++) {
@@ -568,7 +593,7 @@ const TEKEN = {
     rond(c, "#fff", 4, -3, 3, 3.6);
     rond(c, "#2B1450", -2, -2.6, 1.5);
     rond(c, "#2B1450", 5, -2.6, 1.5);
-    rond(c, "#2B1450", 1, 3, 1.6 + Math.sin(t * 2) * 0.7, 1.2);
+    streep(c, "#2B1450", 1.1, [-1.6, 2.4], [0.2, 4], [2, 4], [3.6, 2.4]);
     rond(c, "rgba(160,225,255,.16)", 0, 2, 20, 20);
     c.strokeStyle = "rgba(190,235,255,.75)";
     c.lineWidth = 1.2;
@@ -690,9 +715,42 @@ class Ruimteverkeer {
     }, { hoek });
   }
 
-  roest(x, y, hoek = 0) {
-    if (this.om("rook", 0.12)) this.vonk(x - 42 * this.s, y - 2, { n: 1, kleur: ["#5A5048", "#6E6157", "#453E3A"], kracht: 9, leven: 2.2, maat: 5, rook: true });
-    this.zet(x, y, (c) => teken3d(c, ROESTSCHIP, Math.sin(this.t * 0.9) * 0.12, 0.3, 0.45), { hoek });
+  vlinder(x, y, open, hoek = 0) {
+    if (this.om("spoor", 0.07)) this.vonk(x - 38 * this.s, y, { n: 1, kleur: ["#8CDCFF", "#C9A6FF", "#fff"], kracht: 8, leven: 1.3, maat: 2 });
+    this.zet(x, y, (c) => teken3d(c, nachtvlinder(open), Math.sin(this.t * 0.7) * 0.2, 0.28, 0.42), { hoek, schaal: 1.15 });
+  }
+
+  // Letters, ook leesbaar als het tafereel gespiegeld is.
+  letters(tekst, x, y, maat, kleur, aan = true) {
+    if (!aan) return;
+    const c = this.c;
+    c.save();
+    c.translate(x, y);
+    if (this.spiegel) c.scale(-1, 1);
+    c.fillStyle = kleur;
+    c.font = `700 ${maat}px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace`;
+    c.textAlign = "center";
+    c.fillText(tekst, 0, 0);
+    c.restore();
+  }
+
+  // Een woordje dat opstijgt en vervaagt.
+  tekst(tekst, x, y, maat, kleur) {
+    this.vonken.push({ x, y, vx: 0, vy: -22, t: 0, leven: 1.1, tekst, maat: maat * this.s, kleur });
+  }
+
+  // De astronaut in nood: vanaf `sos` seconden zwaait hij wild, met een knipperlicht en een SOS-wolkje.
+  noodgeval(x, y, t, sos, kabel = 34) {
+    const nood = t > sos;
+    const hoek = nood ? Math.sin(t * 5) * 0.16 : Math.sin(t * 0.9) * 0.25;
+    this.zet(x, y, "astronaut", { zwaai: true, nood, hoek, kabel });
+    if (!nood) return;
+    const c = this.c, s = this.s, bx = x + 26 * s, by = y - 36 * s + Math.sin(t * 2) * 2, g = glad(fase(t, sos, sos + 0.4));
+    c.save();
+    c.globalAlpha *= g;
+    for (const [dx, dy, r] of [[-15, 15, 2], [-10, 10, 3.4], [-9, 0, 8], [0, -3, 10], [10, 0, 8], [0, 3, 8]]) rond(c, "#F2F5FA", bx + dx * s, by + dy * s, r * s);
+    c.restore();
+    this.letters("SOS", bx, by + 4 * s, 11 * s, t % 0.8 < 0.5 ? "#D22F3F" : "#7A2E3A", g > 0.5);
   }
 
   // Waar als er weer `elke` seconden voorbij zijn.
@@ -732,7 +790,10 @@ class Ruimteverkeer {
       if (f >= 1) continue;
       c.save();
       c.translate(v.x, v.y);
-      if (v.schot) {
+      if (v.tekst) {
+        c.globalAlpha = 1 - f * f;
+        this.letters(v.tekst, 0, 0, v.maat, v.kleur);
+      } else if (v.schot) {
         c.rotate(Math.atan2(v.vy, v.vx));
         veeg(c, v.kleur, "M7 0 L0 -2.6 L-7 0 L0 2.6Z");
         veeg(c, "#FFF1D0", "M3 0 L0 -1.1 L-3 0 L0 1.1Z");
@@ -767,7 +828,8 @@ const BEZOEKERS = {
   scooter: oversteek(15, (w, x, y, t) => w.zet(x, y + Math.sin(t * 2.4) * 9, "scooter", { hoek: Math.cos(t * 2.4) * 0.1 })),
   inktvis: oversteek(26, (w, x, y, t) => w.zet(x, y + Math.sin(t * 0.9) * 16, "inktvis", { hoek: Math.sin(t * 0.7) * 0.12 })),
   wacht: oversteek(18, (w, x, y, t, h) => w.zet(x, y, "wacht", { hoek: h })),
-  roest: oversteek(26, (w, x, y, t, h) => w.roest(x, y + Math.sin(t) * 3, h)),
+  vlinder: oversteek(24, (w, x, y, t, h) => w.vlinder(x, y + Math.sin(t * 0.8) * 5, glad(fase(t, 2, 7)), h)),
+  roodjes: oversteek(13, (w, x, y, t) => [[0, 0], [-62, -30], [-70, 34]].forEach(([dx, dy], i) => w.zet(x + dx * w.s, y + dy * w.s + Math.sin(t * 3 + i * 2) * 8, "scooter", { boos: 1, lacht: i === 0, hoek: Math.cos(t * 3 + i * 2) * 0.12 }))),
   jagers: oversteek(11, (w, x, y, t) => {
     const s = w.s;
     // Driehoek; de derde is altijd net te laat met rollen.
@@ -801,7 +863,7 @@ const ONTMOETINGEN = {
           w.c.quadraticCurveTo(sx - 58 * s, y + 40 * s, ax, ay);
           w.c.stroke();
           w.zet(ax, ay, "astronaut", { hoek: Math.sin(t * 1.7) * 0.25, kabel: 0 });
-        } else if (t < pak) w.zet(...los, "astronaut", { hoek: (t - 5) * 0.55 * (1 - fase(t, 13, pak)) + (t > 13 ? 0 : 0), zwaai: t > 11, kabel: 34 });
+        } else if (t < pak) w.noodgeval(...los, t, 6.2);
         else w.zet(wx + 46 * s, wy + 9 * s, "astronaut", { hoek: 0.1, zwaai: true, kabel: 18 });
         if (w.eens("knap", 5)) w.vonk(L, y + 24 * s, { n: 7, kleur: ["#FFB25C", "#fff"], kracht: 40, leven: 0.6, maat: 2 });
         w.zet(sx, y, "shuttle", { hoek: -0.04 });
@@ -809,32 +871,118 @@ const ONTMOETINGEN = {
       },
     };
   },
-  // De Komeetjagers achter de Roestvloot aan; die ontsnapt in zijn eigen rook.
-  achtervolging: (w) => {
-    const { W, H, s } = w, y0 = H * (0.3 + Math.random() * 0.25);
-    const Y = (t) => y0 + Math.sin(t * 0.8) * H * 0.09;
+  // De Nachtvlinder, beschermd door de Komeetjagers tegen de rode aliens.
+  bescherming: (w) => {
+    const { W, H, s } = w, y0 = H * (0.32 + Math.random() * 0.2);
+    return {
+      duur: 21,
+      teken: (t) => {
+        const nx = tussen(-150, W + 170, t / 20.5), ny = y0 + Math.sin(t * 0.5) * 12;
+        // Twee boze aliens vallen van achteren aan en druipen om de beurt af.
+        [[0, 9.2], [1, 13]].forEach(([i, weg]) => {
+          const k = i ? 1 : -1, v = Math.max(0, t - weg);
+          const ax = nx - 190 * s + glad(fase(t, 3, 7 + i)) * 70 * s - v ** 2 * W * 0.035;
+          const ay = ny + k * (85 + Math.sin(t * 2.2 + i) * 16) * s + k * v * 40;
+          if (t < 2) return;
+          w.zet(ax, ay, "scooter", { boos: 1, hoek: v ? Math.sin(t * 14) * 0.5 : Math.sin(t * 2) * 0.12 });
+          if (t > 4 && t < weg && w.om(`a${i}`, 1.05 + i * 0.2)) w.schot(ax + 20 * s, ay, nx + 10 * s, ny + k * 30 * s, "#FF5A6A");
+          if (w.eens(`w${i}`, weg)) w.vonk(ax, ay, { n: 16, kleur: ["#FF5A6A", "#FFC27A", "#fff"], kracht: 60, leven: 0.9, hoekig: true });
+        });
+        w.vlinder(nx, ny, glad(fase(t, 1, 5)));
+        [[80, -62, 0, 9.2, -1], [70, 64, 0.3, 13, 1], [118, 4, 0.7, 99, 0]].forEach(([dx, dy, laat, raak, k], i) => {
+          // Nummer 1 en 2 duiken naar achteren om te helpen, nummer 3 blijft bij het schip.
+          const m = raak < 99 ? glad(fase(t, raak - 3.2, raak - 1.8)) * (1 - glad(fase(t, raak + 0.8, raak + 2.4))) : 0;
+          const x = nx + tussen(dx, -10, m) * s, y = ny + tussen(dy, k * 92, m) * s + Math.sin(t * 1.5 - laat * 2) * 6;
+          w.jager(x, y, i + 1, Math.sin(t * 1.5 - laat * 2) * 0.35 + m * 3.14, -Math.PI * m * (k || 1));
+          if (m > 0.95 && t < raak && w.om(`j${i}`, 0.3)) w.schot(x - 14 * s, y, nx - 130 * s, ny + k * 88 * s);
+        });
+      },
+    };
+  },
+  // Een boze alien jaagt op een satelliet, tot er een Komeetjager komt.
+  satellietjacht: (w) => {
+    const { W, H, s } = w, y = H * (0.35 + Math.random() * 0.25);
     return {
       duur: 17,
       teken: (t) => {
-        const weg = 10.5;
-        const rx = t < weg ? tussen(-120, W * 0.66, glad(t / weg) * 0.5 + (t / weg) * 0.5) : W * 0.66 + (t - weg) * 30 + ((t - weg) ** 2) * W * 0.09;
-        w.roest(rx, Y(t), Math.cos(t * 0.8) * 0.08);
-        const jagers = [[-150, -6, 0], [-205, -44, 0.2], [-225, 40, 0.7]];
-        jagers.forEach(([dx, dy, laat], i) => {
-          const jt = t - laat;
-          // Ze komen dichterbij, raken de weg kwijt in de rook en draaien om.
-          const af = fase(t, weg + 1 + laat, weg + 5 + laat);
-          const bx = (t < weg ? rx : tussen(rx, W * 0.66, fase(t, weg, weg + 0.4))) + dx * s * tussen(1.5, 0.85, fase(t, 0, 8));
-          const boog = af * Math.PI * 1.15;
-          const x = bx - (af ? (1 - Math.cos(boog)) * W * 0.32 - Math.sin(boog) * 50 : 0);
-          const y = Y(jt) + dy * s - (af ? glad(af) * H * 0.35 * (i === 2 ? -1 : 1) : 0);
-          const rol = Math.sin(jt * 1.6) * 0.5 + (i === 1 ? glad(fase(t, 5, 6.2)) * Math.PI * 2 : 0) + af * 2;
-          w.jager(x, y, i + 1, rol, af > 0.45 ? Math.PI * (i === 2 ? 1 : -1) : 0);
-          if (t > 2 && t < weg && w.om(`j${i}`, 0.55 + i * 0.13)) w.schot(x + 14 * s, y, rx + (Math.random() - 0.5) * 30, Y(t) + (Math.random() - 0.5) * 60 * s);
+        const sx = tussen(-50, W * 0.7, fase(t, 0, 11)) + Math.max(0, t - 11) * W * 0.06;
+        const bang = fase(t, 3, 5) * (1 - fase(t, 9.5, 11));
+        const sy = y + Math.sin(t * 2.6) * 34 * s * bang;
+        const v = Math.max(0, t - 9.4);
+        const ax = sx - 150 * s + v ** 2 * W * 0.03, ay = y + Math.sin(t * 2.6 - 0.6) * 30 * s * bang - v * 55;
+        w.zet(sx, sy, "satelliet", { hoek: Math.cos(t * 2.6) * 0.3 * bang + 0.1 });
+        if (t > 2) w.zet(ax, ay, "scooter", { boos: 1, hoek: v ? -0.4 + Math.sin(t * 20) * 0.1 : Math.cos(t * 2.6) * 0.15 });
+        if (t > 4 && t < 9 && w.om("a", 0.8)) w.schot(ax + 20 * s, ay, sx - 20 * s, sy + (Math.random() < 0.5 ? 34 : -34) * s, "#FF5A6A");
+        if (t > 6) {
+          const jx = tussen(-90, sx - 250 * s, glad(fase(t, 6, 9))) + Math.max(0, t - 10) ** 2 * W * 0.03, jy = y + 46 * s;
+          w.jager(jx, jy, 2, glad(fase(t, 10.4, 11.8)) * Math.PI * 2, -0.2 * (1 - fase(t, 9.5, 10)));
+          if (t > 8.2 && t < 9.6 && w.om("j", 0.35)) w.schot(jx + 14 * s, jy, ax - 8 * s, ay + 20 * s);
+        }
+        if (w.eens("schrik", 9.4)) w.vonk(ax - 14 * s, ay + 10 * s, { n: 12, kleur: ["#FF5A6A", "#FFC27A"], kracht: 50, leven: 0.8, hoekig: true });
+      },
+    };
+  },
+  // SOS: een vriendelijke alien geeft de astronaut een lift.
+  lift: (w) => {
+    const { W, H, s } = w, y = H * (0.3 + Math.random() * 0.3), X = W * 0.52;
+    return {
+      duur: 23,
+      teken: (t) => {
+        const pak = 13, v = Math.max(0, t - pak - 1.2);
+        const ax = tussen(-50, X, fase(t, 0, 11)), ay = y + Math.sin(t * 0.8) * 8;
+        const gx = t < pak ? tussen(-120, X - 6 * s, glad(fase(t, 8, pak))) : X - 6 * s + v ** 2 * W * 0.02;
+        const gy = t < pak ? tussen(y + 170 * s, y + 24 * s, glad(fase(t, 8, pak))) : y + 24 * s - v * 6 + Math.sin(t * 2) * 3 * fase(t, pak, pak + 1);
+        if (t < pak) w.noodgeval(ax, tussen(ay, y, fase(t, 12, 13)), t, 2.5);
+        else w.zet(gx - 12 * s, gy - 24 * s, "astronaut", { zwaai: true, kabel: 16, hoek: 0.05 });
+        if (t > 8) w.zet(gx, gy, "scooter", { hoek: v ? -0.05 : 0, zwaai: t > pak && t < pak + 1.2 });
+        if (w.eens("blij", pak)) w.vonk(X, y - 20 * s, { n: 14, kleur: BOTS, kracht: 45, leven: 1.4, maat: 2.6 });
+      },
+    };
+  },
+  // SOS: een boze alien pikt zijn kabel; daarna komt de Ruimtewacht alsnog.
+  plagen: (w) => {
+    const { W, H, s } = w, y = H * (0.3 + Math.random() * 0.25), X = W * 0.48;
+    return {
+      duur: 29,
+      teken: (t) => {
+        const pik = 9.5, pak = 19.5, v = Math.max(0, t - pik - 0.9);
+        const ax = tussen(-50, X, fase(t, 0, 8)) + (t < pak ? 0 : (t - pak) ** 2 * W * 0.012);
+        if (t < pak) w.noodgeval(ax, y, t, 2.5, t < pik ? 34 : 0);
+        else w.zet(ax, y, "astronaut", { zwaai: true, kabel: 0, hoek: 0.1 });
+        if (t > 5) {
+          const rx = t < pik ? tussen(-90, X - 48 * s, glad(fase(t, 5, pik))) : X - 48 * s - v ** 2 * W * 0.03;
+          const ry = y + 8 * s - v * 26 + Math.sin(t * 3) * 3;
+          if (t > pik) streep(w.c, "#FFB25C", 1.4, ...Array.from({ length: 9 }, (_, i) => [rx + (12 + i * 4) * s, ry - 8 * s + Math.sin(i - t * 12) * 4]));
+          // Wegrijden met de neus vooruit.
+          w.zet(rx, ry, (c) => {
+            if (v) c.scale(-1, 1);
+            TEKEN.scooter(c, t, { boos: 1, lacht: t > pik });
+          });
+          if (t > pik && t < pik + 4 && w.om("ha", 0.7)) w.tekst("HA", rx + (Math.random() - 0.5) * 20, ry - 38 * s, 13, "#FF8A94");
+        }
+        if (t > 13) {
+          const wx = t < pak ? tussen(-140, X - 46 * s, glad(fase(t, 13, pak))) : ax - 46 * s;
+          w.zet(wx, tussen(H * 0.85, y - 9 * s, glad(fase(t, 13, pak))), "wacht", { grijp: t < pak ? 14 : 6 });
+        }
+      },
+    };
+  },
+  // Een zwaai kan een boze alien vriendelijk maken.
+  bijdraaien: (w) => {
+    const { W, H, s } = w, y = H * (0.3 + Math.random() * 0.35), X = W * 0.5;
+    return {
+      duur: 23,
+      teken: (t) => {
+        const boos = 1 - glad(fase(t, 9.5, 11.5)), weg = Math.max(0, t - 14.5);
+        const ax = tussen(-60, X - 38 * s, glad(fase(t, 0, 7))) + weg ** 2 * W * 0.014;
+        const rx = tussen(W + 80, X + 42 * s, glad(fase(t, 2, 7))) + weg ** 2 * W * 0.014;
+        w.zet(ax, y + 10 * s + Math.sin(t) * 4, "astronaut", { zwaai: t > 6.5 && t < 14.5, kabel: 22, hoek: Math.sin(t * 0.6) * 0.12 });
+        w.zet(rx + (boos > 0.9 && t > 6 && t < 9 ? Math.sin(t * 45) * 1.5 : 0), y + Math.sin(t * 2) * 4, (c) => {
+          if (!weg) c.scale(-1, 1);
+          TEKEN.scooter(c, t, { boos, zwaai: t > 11 && t < 14.5 });
         });
-        if (t > 3 && t < weg && w.om("terug", 0.9)) w.schot(rx - 36 * s, Y(t), rx - 260 * s, Y(t) + (Math.random() - 0.5) * 120 * s, "#FF6B5A");
-        if (w.schieten && t > 3 && t < weg && w.om("raak", 1.4)) w.vonk(rx + (Math.random() - 0.5) * 50 * s, Y(t), { n: 9, kleur: ["#FFB25C", "#A8703C", "#FFE9B0"], kracht: 70, leven: 0.7, hoekig: true });
-        if (t > weg - 0.6 && t < weg + 0.9 && w.om("pluim", 0.05)) w.vonk(rx - 40 * s, Y(t), { n: 4, kleur: ["#6E6157", "#8A7B6C", "#4B4440"], kracht: 45, leven: 3.4, maat: 13, rook: true });
+        if (w.eens("grr", 7)) w.tekst("GRR", rx, y - 40 * s, 13, "#FF8A94");
+        if (t > 9.5 && t < 13 && w.om("k", 0.35)) w.vonk(rx, y - 20 * s, { n: 3, kleur: ["#7FE08F", "#FFD27A", "#fff"], kracht: 30, leven: 1.1, maat: 2.4 });
       },
     };
   },
@@ -907,8 +1055,92 @@ const ONTMOETINGEN = {
     };
   },
 };
-const TAFEREEL = { ...BEZOEKERS, ...ONTMOETINGEN };
-const SCHIETGRAAG = ["vuurwerk"];
+// Easter egg: Sterrenveger, een zelfbedacht ouderwets speelhalspel dat zichzelf even afspeelt.
+// Een Komeetjager draait rond een baken en veegt puin en rode aliens naar buiten toe weg.
+const ALIENTJE = ["#.#.#.#.", ".#####..", "#######.", "#o#o#o#.", "#######.", ".##.##..", "#.....#."];
+const EASTEREGG = {
+  sterrenveger: (w) => {
+    const { W, H, s } = w, cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.2;
+    const d = R * 0.62, reis = d / (420 * s);
+    let phi = -1.2;
+    const golf = Array.from({ length: 15 }, (_, i) => {
+      phi += (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random());
+      return { th: 3.2 + i * 0.95, phi, dir: i % 2 ? 1 : -1, soort: i % 5 === 4 ? "ster" : i % 3 ? "alien" : "puin", p: 50 + (i % 3) * 25 };
+    });
+    const eind = golf.at(-1).th + 1;
+    const hoekOp = (t) => {
+      const i = golf.findIndex((g) => g.th > t);
+      if (i < 0) return golf.at(-1).phi + (t - golf.at(-1).th) * 1.2;
+      const a = i ? golf[i - 1] : { th: 0.5, phi: -1.2 };
+      return tussen(a.phi, golf[i].phi, glad(fase(t, a.th + 0.05, golf[i].th - reis - 0.05)));
+    };
+    return {
+      duur: eind + 3,
+      teken: (t) => {
+        const c = w.c, zicht = fase(t, 0, 0.8) * (1 - fase(t, eind + 2.2, eind + 3));
+        c.globalAlpha = 0.92 * zicht;
+        // De baan is een krans van blokjes; in het midden een kloppend baken.
+        for (let i = 0; i < 40; i++) {
+          const h = (i / 40) * Math.PI * 2;
+          c.fillStyle = i % 5 ? "#24406F" : "#5E8FD6";
+          c.fillRect(Math.round(cx + Math.cos(h) * R) - 1, Math.round(cy + Math.sin(h) * R) - 1, 3, 3);
+        }
+        const b = Math.floor(t * 3) % 2 ? 7 : 5;
+        for (const [k, r] of [["#7A4FD0", b + 4], ["#C9A6FF", b], ["#FFFFFF", 2]]) {
+          c.fillStyle = k;
+          c.fillRect(cx - r, cy - r / 2, r * 2, r);
+          c.fillRect(cx - r / 2, cy - r, r, r * 2);
+        }
+        let punten = 0;
+        golf.forEach((g, i) => {
+          const rest = g.th - t;
+          if (rest <= 0) {
+            punten += g.soort === "ster" ? 200 : g.p;
+            if (w.eens(`r${i}`, g.th)) {
+              const r = g.soort === "ster" ? R : R + d, x = cx + Math.cos(g.phi) * r, y = cy + Math.sin(g.phi) * r;
+              w.vonk(x, y, { n: g.soort === "ster" ? 10 : 18, kleur: g.soort === "ster" ? ["#FFD27A", "#fff"] : g.soort === "alien" ? ["#FF5A6A", "#FFB0B8", "#FFD27A"] : ["#8D99B5", "#C9D2E3", "#FFB25C"], kracht: 70, leven: 0.9, maat: 3.4, hoekig: true });
+              w.tekst(`+${g.soort === "ster" ? 200 : g.p}`, x, y - 10, 11, g.soort === "ster" ? "#FFD27A" : "#CFE3FF", true);
+            }
+            return;
+          }
+          if (g.soort !== "ster") w.eens(`s${i}`, g.th - reis) && w.schot(cx + Math.cos(g.phi) * R, cy + Math.sin(g.phi) * R, cx + Math.cos(g.phi) * (R + d), cy + Math.sin(g.phi) * (R + d));
+          if (rest > 2.8) return;
+          const h = g.phi + rest * 0.75 * g.dir, r = (g.soort === "ster" ? R : R + d) + rest * R * 0.42;
+          c.save();
+          c.globalAlpha = 0.92 * zicht * fase(rest, 2.8, 2.3);
+          c.translate(Math.round(cx + Math.cos(h) * r), Math.round(cy + Math.sin(h) * r));
+          if (g.soort === "alien") {
+            const p = 2.4 * s, wip = Math.floor(t * 4) % 2;
+            ALIENTJE.forEach((rij, y) => [...rij].forEach((q, x) => {
+              if (q === "." || (y === 6 && wip)) return;
+              c.fillStyle = q === "o" ? "#fff" : y < 2 ? "#FF97A2" : "#F0465A";
+              c.fillRect((x - 3.5) * p, (y - 3.5) * p, p + 0.4, p + 0.4);
+            }));
+          } else if (g.soort === "ster") {
+            c.rotate(Math.floor(t * 6) * 0.4);
+            const q = 9 * s;
+            veeg(c, "#FFD27A", `M0 ${-q} L${q * 0.3} ${-q * 0.3} L${q} 0 L${q * 0.3} ${q * 0.3} L0 ${q} L${-q * 0.3} ${q * 0.3} L${-q} 0 L${-q * 0.3} ${-q * 0.3}Z`);
+          } else {
+            c.rotate(Math.floor(t * 8) * 0.3 * g.dir);
+            const q = 9 * s;
+            veeg(c, "#8D99B5", `M${-q} ${-q * 0.4} L${-q * 0.2} ${-q} L${q} ${-q * 0.5} L${q * 0.7} ${q * 0.8} L${-q * 0.5} ${q}Z`);
+            veeg(c, "#C9D2E3", `M${-q} ${-q * 0.4} L${-q * 0.2} ${-q} L${q * 0.1} ${q * 0.1}Z`);
+          }
+          c.restore();
+        });
+        const h = hoekOp(t);
+        w.jager(cx + Math.cos(h) * R, cy + Math.sin(h) * R, 3, t * 1.5, h);
+        const boven = cy - R * 2.15;
+        if (t < 2.4) w.letters("STERRENVEGER", cx, cy + 4 + R * 0.55, 17 * s, "#FFD27A", Math.floor(t * 4) % 4 !== 3);
+        w.letters(String(punten).padStart(5, "0"), cx, Math.max(24, boven), 14 * s, "#8FD3FF", true);
+        if (t > eind) w.letters("SCHOONGEVEEGD!", cx, cy + 4 + R * 0.55, 15 * s, "#7FE0C4", Math.floor(t * 4) % 4 !== 3);
+        c.globalAlpha = 0.92;
+      },
+    };
+  },
+};
+const TAFEREEL = { ...BEZOEKERS, ...ONTMOETINGEN, ...EASTEREGG };
+const SCHIETGRAAG = ["vuurwerk", "sterrenveger"];
 
 const STIJL = `
 :host{display:block;height:100%;--nacht:#050A18;--paneel:#0A1229;--rand:#18264A;--tekst:#E6EEFF;--zacht:#9DB3DA;--ijs:#8FD3FF;--goud:#FFD27A}
@@ -1441,7 +1673,9 @@ class TrinitySterrenhemel extends HTMLElement {
     if (!this.isConnected || !this.w.bezoekers || this._stilstand || document.visibilityState !== "visible") return;
     if (this.s.logboek || this._verkeer?.bezig) return;
     if (!soort) {
-      const uit = this.w.ontmoetingen && Math.random() < 1 / 12 ? this._ontmoetingen() : Object.keys(BEZOEKERS);
+      const samen = this.w.ontmoetingen && Math.random() < 1 / 12;
+      // Heel zelden, ongeveer eens in de zes ontmoetingen: de easter egg.
+      const uit = !samen ? Object.keys(BEZOEKERS) : this.w.schieten && Math.random() < 1 / 6 ? Object.keys(EASTEREGG) : this._ontmoetingen();
       const keus = uit.filter((n) => n !== this._laatsteBezoeker);
       soort = keus[Math.floor(Math.random() * keus.length)];
     }
@@ -1467,6 +1701,7 @@ class TrinitySterrenhemel extends HTMLElement {
       const o = hussel(this._ontmoetingen()), b = hussel(Object.keys(BEZOEKERS));
       this._tezien = [];
       while (o.length || b.length) this._tezien.push(...o.splice(0, 1), ...b.splice(0, 1));
+      if (this.w.schieten) this._tezien.push(...Object.keys(EASTEREGG));
     }
     if (this._tel) this._velWeg();
     this._vliegen(this._tezien.shift());
@@ -2105,9 +2340,9 @@ class TrinitySterrenhemel extends HTMLElement {
       ${this._schakel("vallend", "Vallende sterren", "Ongeveer eens per minuut schiet er een ster langs.")}
       ${this._schakel("twinkel", "Twinkelende sterren", "Losse sterren twinkelen zachtjes.")}
       ${this._schakel("draai", "Draaiende Trinity", "Het sterrenstelsel van Trinity draait in de verte.")}
-      ${this._schakel("bezoekers", "Bezoekers", "Af en toe komt er iets langs: een astronaut, een alien, de Komeetjagers, de Ruimtewacht…")}
-      ${this._schakel("ontmoetingen", "Ontmoetingen", "Heel soms beleven de bezoekers iets met elkaar.")}
-      ${this._schakel("schieten", "Schieten", "De Komeetjagers en de Roestvloot mogen schieten.")}
+      ${this._schakel("bezoekers", "Bezoekers", "Af en toe komt er iets langs: een astronaut, een alien, de Nachtvlinder, de Komeetjagers…")}
+      ${this._schakel("ontmoetingen", "Ontmoetingen", "Heel soms beleven de bezoekers iets met elkaar: een redding, een aanval, een lift…")}
+      ${this._schakel("schieten", "Schieten", "De Komeetjagers en de boze aliens mogen schieten.")}
       <div class="rij"><button class="knop" data-actie="laat-zien">Laat er een zien</button></div>
       <div class="klein" style="color:#C9B8FF;font-weight:600">Hemellichamen</div>
       ${this._schakel("gas", "Bewegende keuzenevels", "Het gas schuift langzaam en de kern gloeit.")}

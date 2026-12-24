@@ -103,7 +103,7 @@ onder **⋯**. Op een groter scherm klap je de lijst en de details in met de kno
 ### Zoomen en ruimteverkeer
 
 Op een computer zoom je met het muiswiel en schuif je door de lege hemel te slepen; **Passend** gaat terug. Af en toe
-vliegt er iets langs: een astronaut, aliens, de Komeetjagers, de Roestvloot of de Ruimtewacht. Heel soms beleven ze
+vliegt er iets langs: een astronaut, vriendelijke en boze aliens, de Komeetjagers, de Nachtvlinder of de Ruimtewacht. Heel soms beleven ze
 iets met elkaar. In het tandwiel zet je **Bezoekers**, **Ontmoetingen** en **Schieten** aan of uit, en met
 **Laat er een zien** hoef je niet te wachten.
 
