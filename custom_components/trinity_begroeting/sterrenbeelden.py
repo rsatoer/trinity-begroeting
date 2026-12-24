@@ -31,6 +31,7 @@ EINDES = ("zwart_gat", "supernova")
 VOLUME_NA = ("geheugen", "vast", "laten")
 # Het einde van de lijn: waar Trinity spreekt.
 TABLET = "tablet"
+ALLE = "alle"  # een supernova
 VERGELIJKINGEN = ("is", "niet", "boven", "onder")
 ONDERWERPEN = (
     "zon_advies",
@@ -562,39 +563,73 @@ def _past(keuze: str, als: str, k: Keuzes) -> bool:
     return False
 
 
-def route(sb: dict[str, Any], k: Keuzes) -> list[str]:
-    """De hemellichamen op de route, van de zon tot de satelliet."""
+def _norm(als: Any) -> str:
+    tekst = "*" if als is None else str(als).strip().lower()
+    return "*" if tekst in ANDERS else tekst
+
+
+def _takken(sb: dict[str, Any], sleutel: str, k: Keuzes) -> list[int]:
+    """De lijnen die vanaf dit hemellichaam meedoen, van boven naar beneden in de hemel.
+
+    Normaal doen alle lijnen mee. Een nevel kiest: de eerste voorwaarde die past (of anders *), met alle lijnen
+    die precies diezelfde voorwaarde hebben.
+    """
     lichamen = sb["lichamen"]
-    start = next((s for s, l in lichamen.items() if l.get("soort") == "zon"), None)
-    if start is None:
+    uit = [(i, l) for i, l in enumerate(sb["lijnen"]) if l.get("van") == sleutel and l.get("naar") in lichamen]
+    lichaam = lichamen[sleutel]
+    if lichaam.get("soort") == "satelliet":
         return []
-    pad: list[str] = []
-    huidig: str | None = start
-    while huidig is not None and huidig not in pad:
-        pad.append(huidig)
-        lichaam = lichamen[huidig]
-        if lichaam.get("soort") == "satelliet":
-            break
-        uit = [l for l in sb["lijnen"] if l.get("van") == huidig]
-        if not uit:
-            break
-        volgende = None
-        if lichaam.get("soort") == "nevel":
-            keuze = lichaam.get("keuze", "persoon")
-            for lijn in uit:
-                als = lijn.get("als")
-                if als is not None and str(als).strip().lower() not in ANDERS and _past(keuze, als, k):
-                    volgende = lijn["naar"]
-                    break
-            if volgende is None:
-                volgende = next(
-                    (l["naar"] for l in uit if l.get("als") is None or str(l.get("als")).strip().lower() in ANDERS),
-                    None,
-                )
-        else:
-            volgende = uit[0]["naar"]
-        huidig = volgende
-    return pad
+    if lichaam.get("soort") == "nevel":
+        keuze = lichaam.get("keuze", "persoon")
+        raak = next(
+            (_norm(l.get("als")) for _, l in uit if _norm(l.get("als")) != "*" and _past(keuze, l["als"], k)), "*"
+        )
+        uit = [(i, l) for i, l in uit if _norm(l.get("als")) == raak]
+    plek = {i: lichamen[l["naar"]] for i, l in uit}
+    return sorted(plek, key=lambda i: (plek[i].get("y") or 0, plek[i].get("x") or 0))
+
+
+def route_en_lijnen(sb: dict[str, Any], k: Keuzes) -> tuple[list[str], list[int]]:
+    """De hemellichamen op de route vanaf de zon, elk één keer, en de lijnen die meedoen.
+
+    Alles komt pas aan de beurt na wat ervoor zit, ook als takken weer samenkomen. Een kring wordt doorgeknipt.
+    """
+    start = next((s for s, l in sb["lichamen"].items() if l.get("soort") == "zon"), None)
+    if start is None:
+        return [], []
+    klaar: list[str] = []
+    gezien = {start}
+    lijnen: list[int] = []
+    # Diepte eerst, van onder naar boven; achterstevoren gelezen staat de bovenste tak dan vooraan.
+    stapel = [(start, _takken(sb, start, k))]
+    lijnen += stapel[0][1]
+    while stapel:
+        sleutel, open_takken = stapel[-1]
+        if not open_takken:
+            klaar.append(sleutel)
+            stapel.pop()
+            continue
+        naar = sb["lijnen"][open_takken[-1]]["naar"]
+        stapel[-1] = (sleutel, open_takken[:-1])
+        if naar not in gezien:
+            gezien.add(naar)
+            takken = _takken(sb, naar, k)
+            lijnen += takken
+            stapel.append((naar, takken))
+    return klaar[::-1], lijnen
+
+
+def route(sb: dict[str, Any], k: Keuzes) -> list[str]:
+    return route_en_lijnen(sb, k)[0]
+
+
+def eindes_bijwerken(sb: dict[str, Any], altijd: bool = False) -> None:
+    """Een supernova was eerst alleen een ander uiterlijk, met één speaker. Zo'n oude supernova wordt een zwart
+    gat met dezelfde speaker; anders zou hij ineens in het hele huis klinken."""
+    for l in sb.get("lichamen", {}).values():
+        if isinstance(l, dict) and l.get("soort") == "satelliet" and l.get("vorm") == "supernova":
+            if altijd or l.get("speaker"):
+                l["vorm"] = "zwart_gat"
 
 
 def _getal(waarde: Any) -> float | None:

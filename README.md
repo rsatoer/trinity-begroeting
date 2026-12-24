@@ -73,17 +73,23 @@ aanpast, volgt het de personen in de instellingen.
 
 In de zijbalk staat **Begroetingen** (alleen voor beheerders). Daar pas je de sterrenbeelden aan:
 
-- Kies bovenaan het moment. Sleep een planeet, ster of nevel uit de lijst links naar de hemel, of klik erop.
+- Kies bovenaan het moment. Sleep een planeet, ster, nevel of einde uit de lijst links naar de hemel, of klik erop.
+  Welke soort het precies is, kies je daarna rechts bovenaan. Je eigen naam, vorm en kleur blijven dan staan.
+- **Meer lijnen** uit één hemellichaam lopen naast elkaar: alle takken samen maken één begroeting. Wat hoger in de
+  hemel staat, komt eerst. Komen takken weer samen, dan telt alles één keer. Alleen een nevel kiest: de lijnen met de
+  voorwaarde die past, doen mee.
 - Sleep een hemellichaam om het te verplaatsen. Trek vanaf het bolletje ernaast een lijn naar een ander.
   Klik op een lijn om de voorwaarde te zetten (bij een nevel) of hem weg te halen.
 - Klik op een ster om de tekst aan te passen: **Eenvoudig** (tekst met velden als `{{ persoon }}`) of **Code**
   (Jinja). Daaronder dagen, tijden, kans en of Trinity daarna luistert.
 - **Proefbegroeting** laat de route oplichten en toont de opdracht voor Trinity, ook met wijzigingen die nog
   niet zijn opgeslagen. **Laat horen** spreekt hem echt uit. Niets werkt mee voordat je op **Opslaan** drukt.
-- Het **einde** van een lijn is een zwart gat of een supernova. Daar kies je waar Trinity spreekt: de wandtablet
-  of een speaker. Elke tak mag een eigen einde hebben. Alleen de wandtablet laat de visual zien en kan luisteren.
-- **Eigen sterren en planeten**: onder **Eigen** maak je een nieuwe ster of planeet. Een eigen planeet haalt
-  entiteiten uit Home Assistant, elk onder een kort woord (`{{ wasmachine.status }}`). In een ster voeg je de stand
+- Het **einde** van een lijn is een **zwart gat** (één speaker of de wandtablet) of een **supernova** (alle speakers).
+  Welke speakers bij alle speakers horen, vink je aan bij het tandwiel. Eindigt de route op meer plekken, dan spreekt
+  Trinity overal tegelijk, op elke speaker één keer. Speelt er op één speaker muziek, dan vervalt alleen die. Alle
+  speakers zeggen dezelfde zin; de wandtablet maakt zijn eigen zin, laat de visual zien en kan luisteren.
+- **Eigen sterren en planeten**: zet er een planeet bij en kies rechts bovenaan **Eigen entiteiten**, of zet er een
+  lege ster bij. Zo'n planeet haalt entiteiten uit Home Assistant, elk onder een kort woord (`{{ wasmachine.status }}`). In een ster voeg je de stand
   van een entiteit in (`{{ waarde('sensor.buiten') }}`) en zet je een voorwaarde ("alleen als … is / is niet /
   hoger dan / lager dan …"). **Bewaar als eigen** zet hem in de lijst, voor elk moment.
 - Elke ster en planeet heeft een vorm en kleur (fonkelster, stralende ster, pulsar, komeet, sterrenhoop; banden,
@@ -122,8 +128,9 @@ verandering. Zijn er meer mensen thuis, dan is het één mededeling voor hen sam
 
 ### Volume van een speaker
 
-- **Zon (begin)**: het volume tijdens de begroeting, en of het huidige volume onthouden wordt.
-- **Zwart gat of supernova (einde)**: terug naar het geheugen, naar een vast volume, of zo laten.
+- **Zon (begin)**: het volume tijdens de begroeting.
+- **Zwart gat (einde)**: onthoudt hoe zijn speaker stond en zet het volume daarna zo terug.
+- **Supernova (einde)**: heeft geen geheugen. Daarna gaat het volume naar een vast percentage, of blijft het zo.
 
 Het volume gaat terug als de speaker klaar is met praten (hooguit twee minuten), ook als er iets misgaat. Is het
 huidige volume niet bekend, dan blijft het volume ongemoeid. De wandtablet gebruikt zijn eigen volume uit de app.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import dataclass, field
 from typing import Any
 
 from homeassistant.core import Context, HomeAssistant
@@ -57,35 +58,64 @@ def speelt_muziek(hass: HomeAssistant, moment_opties: dict[str, Any], speaker: s
     return None
 
 
+@dataclass
+class Doel:
+    """Eén plek waar Trinity spreekt: een media_player, of None voor de wandtablet."""
+
+    speaker: str | None
+    volume: Volume = field(default_factory=Volume)
+
+    @property
+    def naam(self) -> str:
+        return self.speaker or "wandtablet"
+
+
 async def spreek(
     hass: HomeAssistant,
     opties: dict[str, Any],
-    speaker: str | None,
+    doelen: list[Doel],
     tekst: str,
     reserve: str,
     luisteren: bool,
-    volume: Volume | None = None,
 ) -> str:
-    """Laat Trinity de begroeting uitspreken (speaker None = de wandtablet). Geeft terug hoe het ging."""
-    if not speaker:
-        tablet = opties.get(CONF_TABLET)
-        if not tablet:
-            return "niet gesproken: geen wandtablet ingesteld"
-        await hass.services.async_call(
-            "trinity",
-            "vraag",
-            {"tablet": tablet, "tekst": _kort(tekst), "reserve_tekst": reserve[:MAX_TEKST], "luisteren": luisteren},
-            blocking=True,
-        )
-        return "doorgegeven aan de wandtablet"
+    """Laat Trinity op alle plekken tegelijk spreken. Geeft terug hoe het ging.
 
-    return await met_volume(hass, speaker, volume, lambda: _op_speaker(hass, opties, speaker, tekst, reserve))
+    Alle speakers krijgen dezelfde zin. De wandtablet bedenkt zijn eigen zin, want die praat zelf met Trinity.
+    """
+    zin, gebruikt_reserve = "", False
+    if any(d.speaker for d in doelen):
+        zin, gebruikt_reserve = await _zin(hass, opties, tekst, reserve)
+
+    async def een(doel: Doel) -> str:
+        try:
+            if not doel.speaker:
+                return await _op_tablet(hass, opties, tekst, reserve, luisteren)
+            speaker = doel.speaker
+            return await met_volume(
+                hass, speaker, doel.volume, lambda: _op_speaker(hass, opties, speaker, zin, gebruikt_reserve)
+            )
+        except Exception as fout:  # noqa: BLE001 - de andere plekken gaan door
+            _LOGGER.warning("Spreken op %s lukte niet: %s", doel.naam, fout)
+            return f"fout: {fout}" if len(doelen) == 1 else f"fout op {doel.naam}: {fout}"
+
+    return " + ".join(await asyncio.gather(*(een(d) for d in doelen)))
 
 
-async def _op_speaker(
-    hass: HomeAssistant, opties: dict[str, Any], speaker: str, tekst: str, reserve: str
-) -> tuple[str, int]:
-    """Trinity om de zin vragen en die op de speaker laten horen. Geeft de uitkomst en het aantal tekens."""
+async def _op_tablet(hass: HomeAssistant, opties: dict[str, Any], tekst: str, reserve: str, luisteren: bool) -> str:
+    tablet = opties.get(CONF_TABLET)
+    if not tablet:
+        return "niet gesproken: geen wandtablet ingesteld"
+    await hass.services.async_call(
+        "trinity",
+        "vraag",
+        {"tablet": tablet, "tekst": _kort(tekst), "reserve_tekst": reserve[:MAX_TEKST], "luisteren": luisteren},
+        blocking=True,
+    )
+    return "doorgegeven aan de wandtablet"
+
+
+async def _zin(hass: HomeAssistant, opties: dict[str, Any], tekst: str, reserve: str) -> tuple[str, bool]:
+    """Trinity om de zin vragen. Geeft de zin, en of het de reservetekst is."""
     zin = None
     try:
         from homeassistant.components import conversation
@@ -107,9 +137,13 @@ async def _op_speaker(
         zin = (antwoord.speech or {}).get("plain", {}).get("speech")
     except Exception as fout:  # noqa: BLE001 - dan de reservetekst
         _LOGGER.warning("Trinity antwoordde niet op de begroeting, dus de reservetekst: %s", fout)
-    gebruikt_reserve = not zin
-    zin = zin or reserve
+    return zin or reserve, not zin
 
+
+async def _op_speaker(
+    hass: HomeAssistant, opties: dict[str, Any], speaker: str, zin: str, gebruikt_reserve: bool
+) -> tuple[str, int]:
+    """De zin op de speaker laten horen. Geeft de uitkomst en het aantal tekens."""
     tts = opties.get(CONF_TTS) or next(iter(hass.states.async_entity_ids("tts")), None)
     if not tts:
         return "niet gesproken: geen tekst-naar-spraak gevonden", 0

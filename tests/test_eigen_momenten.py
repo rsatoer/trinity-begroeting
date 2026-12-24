@@ -187,7 +187,7 @@ def speaker(hass: HomeAssistant) -> list[ServiceCall]:
         ({"volume": 60}, {}, [0.6, False, "praat", 0.35, True]),
         ({"volume": 60}, {"volume_na": "vast", "volume_vast": 20}, [0.6, False, "praat", 0.2]),
         ({"volume": 60}, {"volume_na": "laten"}, [0.6, False, "praat"]),
-        ({"volume": 60, "onthouden": False}, {}, [0.6, "praat"]),
+        ({"volume": 60, "onthouden": False}, {}, [0.6, False, "praat", 0.35, True]),
         ({}, {"volume_na": "vast", "volume_vast": 20}, ["praat", 0.2]),
     ],
 )

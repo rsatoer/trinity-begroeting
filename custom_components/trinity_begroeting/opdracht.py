@@ -17,7 +17,7 @@ from .momenten import ENTITEIT, VAST
 from .opslag import Opslag
 from .planeten import LEGE_GEGEVENS, Planeten
 from .planeten import waarde_tekst
-from .sterrenbeelden import TABLET, Keuzes, kies_optie, route, ster_doet_mee, voldoet
+from .sterrenbeelden import ALLE, TABLET, Keuzes, kies_optie, route_en_lijnen, ster_doet_mee, voldoet
 from .volume import Volume
 
 _LOGGER = logging.getLogger(__name__)
@@ -46,10 +46,11 @@ class Opdracht:
     route: list[dict[str, str]]
     luisteren_bij_vraag: bool
     geen_luisteren: bool
-    # Het einde van de route: "tablet", een media_player, of None (zoals eerder bij het moment ingesteld).
-    speaker: str | None = None
-    # Wat de zon en het einde over het volume zeggen (alleen voor een speaker).
-    volume: Volume = field(default_factory=Volume)
+    # De eindes van de route, met hun volume: "alle" (supernova), "tablet", een media_player, of None (zoals
+    # eerder bij het moment ingesteld).
+    eindes: list[tuple[str | None, Volume]] = field(default_factory=list)
+    # De lijnen die meedoen, als [van, naar], voor de proef in het paneel.
+    lijnen: list[list[str]] = field(default_factory=list)
 
 
 def _groet(nu: datetime) -> str:
@@ -86,7 +87,9 @@ class Opdrachtmaker:
         trigger = trigger or VAST.get(moment, ENTITEIT)
         sb = sterrenbeeld or self.opslag.sterrenbeeld(moment)
         lichamen = sb["lichamen"]
-        pad = route(sb, Keuzes(persoon=wie.naam, dag=nu.weekday(), herkomst=herkomst, labels=labels or [], kans=kans))
+        pad, lijnen = route_en_lijnen(
+            sb, Keuzes(persoon=wie.naam, dag=nu.weekday(), herkomst=herkomst, labels=labels or [], kans=kans)
+        )
         minuut = nu.hour * 60 + nu.minute
 
         variabelen: dict[str, Any] = copy.deepcopy(LEGE_GEGEVENS)
@@ -103,9 +106,8 @@ class Opdrachtmaker:
                 "waarde": lambda entity_id: waarde_tekst(self.hass, str(entity_id)),
             }
         )
-        speaker: str | None = None
         zon: dict[str, Any] = {}
-        einde: dict[str, Any] = {}
+        eindes: list[tuple[str | None, Volume]] = []
 
         stukken: list[str] = []
         reserves: list[str] = []
@@ -171,9 +173,15 @@ class Opdrachtmaker:
                     reserves.append(reserve)
                 verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": stuk or "zegt nu niets"})
             elif soort == "satelliet":
-                einde = lichaam
-                speaker = lichaam.get("speaker") or None
-                waar = "wandtablet" if speaker == TABLET else speaker or "zoals ingesteld bij het moment"
+                speaker = ALLE if lichaam.get("vorm") == "supernova" else lichaam.get("speaker") or None
+                eindes.append((speaker, Volume.uit(zon, lichaam)))
+                waar = (
+                    "alle speakers"
+                    if speaker == ALLE
+                    else "wandtablet"
+                    if speaker == TABLET
+                    else speaker or "zoals ingesteld bij het moment"
+                )
                 verslag.append({"id": sleutel, "soort": soort, "naam": naam, "bijdrage": waar})
 
         if plek := PLEK.get(trigger):
@@ -194,6 +202,6 @@ class Opdrachtmaker:
             route=verslag,
             luisteren_bij_vraag=vraag,
             geen_luisteren=geen_luisteren,
-            speaker=speaker,
-            volume=Volume.uit(zon, einde),
+            eindes=eindes or [(None, Volume.uit(zon, {}))],
+            lijnen=[[sb["lijnen"][i]["van"], sb["lijnen"][i]["naar"]] for i in lijnen],
         )

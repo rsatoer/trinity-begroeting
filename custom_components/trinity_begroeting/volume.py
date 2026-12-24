@@ -1,7 +1,7 @@
 """Het volume van een speaker: onthouden, zetten voor de begroeting, en daarna terug.
 
-De zon (begin) zegt welk volume en of het huidige onthouden wordt. Het einde (zwart gat of supernova) zegt
-waar het op terugvalt: uit het geheugen, een vast percentage, of zo laten.
+De zon (begin) zegt welk volume. Een zwart gat onthoudt hoe de speaker stond en gaat daarnaar terug; een
+supernova (alle speakers) heeft geen geheugen en gaat naar een vast volume, of laat het zo.
 """
 
 from __future__ import annotations
@@ -36,7 +36,6 @@ class Volume:
     """Wat de zon en het einde van de route over het volume zeggen."""
 
     zet: int | None = None
-    onthouden: bool = True
     daarna: str = GEHEUGEN
     vast: int | None = None
 
@@ -44,8 +43,7 @@ class Volume:
     def uit(cls, zon: dict[str, Any], einde: dict[str, Any]) -> Volume:
         return cls(
             zet=zon.get("volume"),
-            onthouden=zon.get("onthouden", True) is not False,
-            daarna=einde.get("volume_na") or GEHEUGEN,
+            daarna=einde.get("volume_na") or (LATEN if einde.get("vorm") == "supernova" else GEHEUGEN),
             vast=einde.get("volume_vast"),
         )
 
@@ -107,8 +105,8 @@ async def met_volume(
     if volume is None or not volume.doet_iets:
         return (await doe())[0]
 
-    niveau, gedempt = huidig(hass, speaker) if volume.onthouden else (None, None)
-    if volume.zet is not None and volume.onthouden and volume.daarna == GEHEUGEN and niveau is None:
+    niveau, gedempt = huidig(hass, speaker)
+    if volume.zet is not None and volume.daarna == GEHEUGEN and niveau is None:
         uitkomst, _ = await doe()
         return f"{uitkomst} · volume niet aangepast: het huidige volume is niet bekend"
 
