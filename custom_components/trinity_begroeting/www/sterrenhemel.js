@@ -2273,7 +2273,7 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .logboek{display:none;flex:1;flex-direction:column;gap:12px;min-width:0}
 .logmodus .lavel,.logmodus .hemel,.logmodus .zijvel,.logmodus .onder,.logmodus .meerknop,.logmodus .kop label,.logmodus [data-actie=proef],.logmodus [data-actie=bewaar],.logmodus [data-actie=inst]{display:none}
 .logmodus .logboek{display:flex}
-.tab.logtab{margin-left:6px;position:sticky;right:0}.tab.logtab:not(.aan){background:#0C1530}
+.tabs .vast{display:flex;gap:4px;flex:0 0 auto;margin-left:6px;position:sticky;right:0;background:#0C1530;border-radius:999px;box-shadow:-10px 0 10px #0C1530}
 .logbalk{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;background:var(--paneel);border:1px solid var(--rand)}
 .legenda{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--zacht)}
 .legenda span{display:inline-flex;align-items:center;gap:6px}
@@ -2422,7 +2422,7 @@ pre{margin:0;padding:12px;border-radius:10px;background:#221A08;white-space:pre-
 .tel .menu{display:block;flex:0 0 40px}
 .tel .tabs{flex:1 1 auto;min-width:0}
 .tel .tab{height:38px;padding:0 14px}
-.tel .tab.logtab{position:static}
+.tel .tabs .vast{position:static;box-shadow:none}
 .tel:not(.logmodus) .meerknop{display:inline-flex;flex:0 0 40px;width:40px;height:40px;font-size:20px}
 .tel .meer{display:none;position:absolute;right:10px;top:100%;flex-direction:column;gap:12px;padding:14px;border-radius:16px;background:#0F1A38;border:1px solid #2B3F73;box-shadow:0 12px 30px rgba(0,0,0,.5)}
 .tel .kop.open .meer{display:flex}
@@ -2947,7 +2947,7 @@ class TrinitySterrenhemel extends HTMLElement {
     r.querySelector(".tabs").innerHTML =
       [...MOMENTEN, ...Object.keys(this.data.momenten).filter((m) => !MOMENTNAAM[m])].map(
         (m) => `<button class="tab ${m === this.s.moment && !this.s.logboek ? "aan" : ""}" data-moment="${m}">${esc(this._mn(m))}${this.gewijzigd.has(m) ? '<span class="punt"></span>' : ""}</button>`
-      ).join("") + `<button class="tab plus" data-actie="moment-nieuw" aria-label="Nieuw moment" title="Nieuw moment">+</button><button class="tab ${this.s.bezoek ? "aan" : ""}" data-bezoek="1">Bezoek${Object.values(this.data.bezoek?.bezoeken || {}).some((b) => b.nu && !b.geweest) ? '<span class="punt"></span>' : ""}</button><button class="tab logtab ${this.s.logboek && !this.s.bezoek ? "aan" : ""}" data-logboek="1">Logboek</button>`;
+      ).join("") + `<button class="tab plus" data-actie="moment-nieuw" aria-label="Nieuw moment" title="Nieuw moment">+</button><span class="vast"><button class="tab ${this.s.bezoek ? "aan" : ""}" data-bezoek="1">Bezoek${Object.values(this.data.bezoek?.bezoeken || {}).some((b) => b.nu && !b.geweest) ? '<span class="punt"></span>' : ""}</button><button class="tab logtab ${this.s.logboek && !this.s.bezoek ? "aan" : ""}" data-logboek="1">Logboek</button></span>`;
     r.querySelector(".app").classList.toggle("logmodus", !!this.s.logboek);
     const namen = [...this.data.personen.map((p) => p.naam), "Gast"];
     if ((this.s.moment === "nacht" || ["bed", "entiteit", "tijd"].includes(this.data.momenten[this.s.moment]?.trigger)) && this.data.personen.filter((p) => !p.kind).length > 1) {
