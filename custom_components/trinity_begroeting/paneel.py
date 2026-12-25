@@ -46,6 +46,7 @@ WEERGAVE_STANDAARD = {
     "gas": True,
     "vallend": True,
     "twinkel": True,
+    "lichtjes": True,
     "draai": True,
     "route": True,
     "planeten": True,
@@ -54,6 +55,7 @@ WEERGAVE_STANDAARD = {
     "bezoekers": True,
     "ontmoetingen": True,
     "avonturen": True,
+    "arcade": True,
     "schieten": True,
     "rm": True,
     "snelheid": "rustig",
@@ -93,8 +95,8 @@ VELDEN = [
 
 
 def _versie() -> str:
-    bestand = MAP / "sterrenhemel.js"
-    return str(int(bestand.stat().st_mtime)) if bestand.exists() else "0"
+    """Het tijdstip van het nieuwste bestand. Staat in het adres, zodat de browser na een update niets ouds laat zien."""
+    return str(max((int(b.stat().st_mtime) for b in MAP.glob("*.js")), default=0))
 
 
 async def async_registreer_statisch(hass: HomeAssistant) -> None:
