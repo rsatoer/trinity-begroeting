@@ -96,8 +96,9 @@ In de zijbalk staat **Begroetingen** (alleen voor beheerders). Daar pas je de st
   ring, maantjes, wolken, kraters, stippen).
 - In de proefkaart kies je bij **Uitspreken op** een andere speaker om op te testen.
 - Met het tandwiel zet je de bewegende hemel (sterren, nevels, vallende sterren, het stelsel van Trinity) aan
-  of uit (ook draaiende planeten, fonkelende sterren, het bewegende einde en af en toe een satelliet, spaceshuttle
-  of ufo), kies je de wandtablet, en herstel je een moment naar het basisvoorbeeld.
+  of uit (ook draaiende planeten, fonkelende sterren, de lichtjes over de lijnen, het bewegende einde en af en toe een
+  satelliet, spaceshuttle of ufo), kies je de wandtablet, en herstel je een moment naar het basisvoorbeeld.
+- Het licht komt overal van de zon in je sterrenbeeld. Versleep je die, dan draaien de schaduwen op de planeten mee.
 
 ### Op een telefoon
 
@@ -129,6 +130,23 @@ met een gouden golf alles herstelt. Staat **Schieten** uit, dan zie je alleen de
 
 In het tandwiel zet je **Bezoekers**, **Ontmoetingen**, **Interactie met je sterrenbeeld** en **Schieten** aan of
 uit. Bij **Laat er een zien** kies je zelf wat je wilt afspelen.
+
+### Arcade
+
+Heel af en toe wordt de hemel even een oud spel, met jouw sterrenbeeld erin. Er zijn veertien scènes in drie stijlen:
+
+- **neonlijnen**: Rotsenveld, Lichtslang, Planetenpingpong en Maanlanding;
+- **pixels**: De vloot zakt, Happer in het doolhof, Muur van sterren, Vallende blokken, Eindbaas en Game over;
+- **16-bit**: Straal opladen, Volle vuurkracht, Robot op de lijnen en Zweefrace.
+
+Ze spelen zichzelf en veranderen nooit iets aan je sterrenbeeld. Een tik op de hemel haalt de scène weg. Vanzelf komt er
+alleen een als je twintig seconden niets hebt aangeraakt.
+
+**Game over** heeft als enige een echte knop: klik binnen tien seconden op **CONTINUE**, anders gooit Trinity zelf een
+munt in. Hij komt niet vanzelf als er nog iets niet is opgeslagen. Een tik op een hemellichaam haalt ook deze weg.
+
+In het tandwiel zet je **Arcade** aan of uit. Staat **Schieten** uit, dan vallen de scènes waarin geschoten wordt af.
+Alle schepen en figuren zijn zelf bedacht.
 
 ### Eigen momenten
 

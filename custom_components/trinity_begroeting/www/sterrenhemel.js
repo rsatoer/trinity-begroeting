@@ -56,41 +56,123 @@ const esc = (t) =>
   String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const kloon = (o) => JSON.parse(JSON.stringify(o));
 
-// Het sterrenstelsel van Trinity, zoals op de tablet: twee armen en een warme kern.
-function stelsel() {
-  let a = 7;
-  const rnd = () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+// ------------------------------------------------------------------ licht, ruis en plaatjes
+// De filmische stijl: alles wat oplicht of wolkt is een plaatje dat één keer gerekend wordt, daarna is het alleen schuiven.
+
+const TAU = Math.PI * 2;
+const klem = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const fase = (t, a, b) => klem((t - a) / (b - a));
+const glad = (x) => x * x * (3 - 2 * x);
+const tussen = (a, b, f) => a + (b - a) * f;
+// Een hoek tussen -180 en 180 graden: zo komt iets dat tolde langs de kortste weg weer recht.
+const rechtom = (h) => Math.atan2(Math.sin(h), Math.cos(h));
+
+const toeval = (n) => () => (n = (n * 16807) % 2147483647) / 2147483647;
+const husselen = (i, j = 0) => {
+  let k = (Math.imul(i, 374761393) + Math.imul(j, 668265263)) | 0;
+  k = Math.imul(k ^ (k >>> 13), 1274126177);
+  return ((k ^ (k >>> 16)) >>> 0) / 4294967296;
+};
+const doekje = (b, h) => {
+  const k = document.createElement("canvas");
+  k.width = Math.max(1, Math.ceil(b));
+  k.height = Math.max(1, Math.ceil(h));
+  return [k, k.getContext("2d")];
+};
+// Wolkenruis in lagen. Met een periode sluit hij in de breedte naadloos aan (voor een bol die draait).
+const wolkenruis = (zaad) => {
+  const z = zaad * 997;
+  const v = (x, y, per) => {
+    const X = Math.floor(x), Y = Math.floor(y), fx = x - X, fy = y - Y, u = fx * fx * (3 - 2 * fx), q = fy * fy * (3 - 2 * fy);
+    const a = (((X % per) + per) % per) + z, b = ((((X + 1) % per) + per) % per) + z;
+    return tussen(tussen(husselen(a, Y), husselen(b, Y), u), tussen(husselen(a, Y + 1), husselen(b, Y + 1), u), q);
   };
-  const g = () => (rnd() + rnd() + rnd() - 1.5) / 1.5;
-  const R = 74;
-  const kl = ["255,238,214", "255,198,146", "244,152,188", "186,164,255", "176,204,255", "112,162,255", "150,222,255", "255,118,196"];
-  let html = "";
-  for (let i = 0; i < 260; i++) {
-    const kern = i < 52;
-    let rr, hh;
-    if (kern) {
-      rr = R * 0.2 * Math.pow(rnd(), 0.8);
-      hh = rnd() * 2 * Math.PI;
-    } else {
-      rr = R * (0.1 + 0.9 * Math.pow(rnd(), 0.9));
-      hh = (i % 2) * Math.PI + rr * (330 / R) * 0.0205 + g() * 0.42 * (1 - (0.45 * rr) / R);
-      rr += g() * 2.2;
+  return (x, y, per = 1e6, lagen = 5) => {
+    let s = 0, g = 0.5, f = 1, som = 0;
+    for (let i = 0; i < lagen; i++) {
+      s += g * v(x * f, y * f + i * 17.3, per * f);
+      som += g;
+      g *= 0.5;
+      f *= 2;
     }
-    const f = rr / R, q = rnd();
-    const b = !kern && q < 0.045 ? 7 : f < 0.12 ? (q < 0.6 ? 0 : 1) : f < 0.3 ? (q < 0.5 ? 1 : 2) : f < 0.55 ? (q < 0.35 ? 2 : q < 0.7 ? 3 : 4) : q < 0.45 ? 4 : q < 0.8 ? 5 : 6;
-    const m = rnd();
-    const s = m < 0.12 ? 2.4 : m < 0.5 ? 1.7 : 1.2;
-    const x = 80 + rr * Math.cos(hh), y = 80 + rr * Math.sin(hh);
-    const al = (0.5 + 0.5 * rnd()).toFixed(2);
-    const gloed = s > 2 ? `;box-shadow:0 0 4px 1px rgba(${kl[b]},.6)` : "";
-    html += `<i style="left:${(x - s / 2).toFixed(1)}px;top:${(y - s / 2).toFixed(1)}px;width:${s}px;height:${s}px;background:rgba(${kl[b]},${al})${gloed}"></i>`;
+    return s / som;
+  };
+};
+// Een plaatje dat per beeldpunt gerekend wordt; f(x, y) geeft [r, g, b, a] of niets.
+const perPunt = (b, h, f) => {
+  const [k, c] = doekje(b, h), I = c.createImageData(k.width, k.height), D = I.data;
+  for (let y = 0, i = 0; y < k.height; y++) for (let x = 0; x < k.width; x++, i += 4) {
+    const q = f(x, y);
+    if (!q) continue;
+    D[i] = q[0];
+    D[i + 1] = q[1];
+    D[i + 2] = q[2];
+    D[i + 3] = q[3] ?? 255;
   }
-  return html;
-}
+  c.putImageData(I, 0, 0);
+  return k;
+};
+
+const _rgb = new Map();
+// "#RRGGBB" of "rgb(…)" naar [r, g, b].
+const rgbVan = (kl) => {
+  if (Array.isArray(kl)) return kl;
+  let q = _rgb.get(kl);
+  if (!q) {
+    q = kl[0] === "#" ? (kl.length === 4 ? [1, 2, 3].map((i) => parseInt(kl[i] + kl[i], 16)) : [1, 3, 5].map((i) => parseInt(kl.slice(i, i + 2), 16))) : (kl.match(/[\d.]+/g) || [255, 255, 255]).slice(0, 3).map(Number);
+    if (_rgb.size > 400) _rgb.clear();
+    _rgb.set(kl, q);
+  }
+  return q;
+};
+const mengrgb = (a, b, f) => [0, 1, 2].map((i) => Math.round(tussen(a[i], b[i], f)));
+
+const _gloed = new Map();
+// Een zachte lichtvlek. kleur is "r,g,b". Optellen moet de aanroeper zelf aanzetten ("lighter").
+const lichtvlek = (c, x, y, r, kleur, a = 1, ry = r) => {
+  if (a <= 0.004 || r <= 0) return;
+  let k = _gloed.get(kleur);
+  if (!k) {
+    const [d, g] = doekje(96, 96), v = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+    for (const [o, b] of [[0, 1], [0.12, 0.66], [0.3, 0.27], [0.55, 0.075], [1, 0]]) v.addColorStop(o, `rgba(${kleur},${b})`);
+    g.fillStyle = v;
+    g.fillRect(0, 0, 96, 96);
+    if (_gloed.size > 120) _gloed.clear();
+    _gloed.set(kleur, (k = d));
+  }
+  const was = c.globalAlpha;
+  c.globalAlpha = was * klem(a);
+  c.drawImage(k, x - r, y - ry, r * 2, ry * 2);
+  c.globalAlpha = was;
+};
+// Optellen zoals licht dat doet, en daarna weer gewoon.
+const optellen = (c, doe) => {
+  const was = c.globalCompositeOperation;
+  c.globalCompositeOperation = "lighter";
+  doe();
+  c.globalCompositeOperation = was;
+};
+
+const PLUKKLEUR = {
+  heet: [[255, 150, 50], [255, 226, 150], [255, 255, 240]],
+  vuur: [[120, 22, 6], [240, 92, 20], [255, 206, 110]],
+  rook: [[7, 6, 12], [34, 29, 38], [92, 76, 76]],
+  stoom: [[120, 134, 160], [196, 208, 228], [250, 252, 255]],
+  inkt: [[8, 4, 20], [34, 18, 66], [78, 52, 130]],
+};
+const _plukken = {};
+// Een pluk vuur, rook, stoom of inkt uit wolkenruis: zo kolkt een explosie echt.
+const pluk = (soort, i) => {
+  const s = soort + (i % 3);
+  if (_plukken[s]) return _plukken[s];
+  const n = wolkenruis(60 + (i % 3) * 7), K = PLUKKLEUR[soort];
+  return (_plukken[s] = perPunt(96, 96, (x, y) => {
+    const dx = x / 48 - 1, dy = y / 48 - 1, q = Math.hypot(dx, dy);
+    if (q > 1) return null;
+    const w = n(dx * 1.6 + 5, dy * 1.6 + 5, 1e6, 3), a = n(dx * 2.6 + 9 + w * 2, dy * 2.6 + 9 + w * 2, 1e6, 5), h = klem((a - 0.3) * 2.3 - q * 0.75 + 0.18), f = klem(h * 1.5);
+    return [...(f < 0.5 ? mengrgb(K[0], K[1], f * 2) : mengrgb(K[1], K[2], f * 2 - 1)), 255 * glad(klem(h * 1.9)) * glad(klem((1 - q) * 3.2))];
+  }));
+};
 
 // ------------------------------------------------------------------ vormen
 
@@ -114,7 +196,6 @@ const slug = (t) => {
   if (!u || /^\d/.test(u)) u = "p_" + u;
   return u;
 };
-const veiligId = (t) => String(t).replace(/[^A-Za-z0-9_-]/g, "_");
 
 const vormSter = (l) =>
   l.vorm || (l.naam === "Groet" ? "straal" : l.vraag ? "pulsar" : /grap|vrolijk|idee/i.test(l.naam || "") ? "komeet" : "fonkel");
@@ -128,106 +209,563 @@ const kleurPlaneet = (l) => {
   return PLANEETKLEUR[l.bron] || PLANEETKLEUR.weer;
 };
 
-function svgPlaneet(uid, l) {
-  const k = kleurPlaneet(l), v = vormPlaneet(l);
-  const g = `pg-${uid}`, s = `ps-${uid}`, c = `pc-${uid}`;
-  const golf = (y, d, kl) => `<path d="M-32 ${y} q7.5 -${d} 15 0 t15 0 t15 0 t15 0 t15 0 t15 0 t15 0 t15 0" stroke="${kl}" stroke-width="3.2" fill="none"/>`;
-  let achter = "", binnen = "", voor = "";
-  if (v === "banden") {
-    binnen = `<g class="schuif">${golf(17, 2.5, "rgba(255,255,255,.28)")}${golf(24, 2, "rgba(0,20,60,.28)")}${golf(31, 3, "rgba(255,255,255,.22)")}${golf(38, 2, "rgba(0,20,60,.25)")}</g><ellipse cx="33" cy="33" rx="4.2" ry="2.4" fill="rgba(255,255,255,.55)"/>`;
-  } else if (v === "ring") {
-    const ring = (boog) => `<path d="M1 28 A27 7.5 0 0 ${boog} 55 28" fill="none" stroke="rgba(${k[3]},.75)" stroke-width="2.6"/><path d="M5 28 A23 6 0 0 ${boog} 51 28" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1"/>`;
-    achter = `<g class="kantel">${ring(1)}</g>`;
-    voor = `<g class="kantel">${ring(0)}</g>`;
-    binnen = `<g class="schuif">${golf(22, 1.5, "rgba(255,255,255,.18)")}${golf(34, 1.5, "rgba(0,0,0,.15)")}</g>`;
-  } else if (v === "maantje" || v === "maantjes") {
-    voor = `<g class="baan" style="animation-duration:9s"><circle cx="55" cy="28" r="3.6" fill="#E8EEF8"/><circle cx="54" cy="27" r="1" fill="#B9C4D8"/></g>`;
-    if (v === "maantjes") voor += `<g class="baan" style="animation-duration:15s;animation-direction:reverse"><circle cx="28" cy="-1" r="2.6" fill="#F6E7C8"/></g>`;
-    binnen = `<g class="schuif">${golf(25, 2, "rgba(255,255,255,.16)")}</g>`;
-  } else if (v === "wolken") {
-    binnen = `<g class="schuif-l"><path d="M6 22 q6 -6 12 -2 t10 4 q-4 8 -12 6 t-10 -8z M24 34 q8 -4 14 2 t6 8 q-10 4 -16 0z M44 22 q6 -6 12 -2 t10 4 q-4 8 -12 6 t-10 -8z M62 34 q8 -4 14 2 t6 8 q-10 4 -16 0z" fill="rgba(20,70,20,.45)"/></g><g class="schuif">${golf(19, 3, "rgba(255,255,255,.55)")}${golf(36, 2.5, "rgba(255,255,255,.4)")}</g>`;
-  } else if (v === "kraters") {
-    const krater = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="rgba(0,0,0,.22)"/><circle cx="${x - r * 0.25}" cy="${y - r * 0.25}" r="${r * 0.7}" fill="rgba(255,255,255,.08)"/>`;
-    const set = (dx) => krater(16 + dx, 22, 4) + krater(30 + dx, 34, 5.5) + krater(36 + dx, 18, 2.8) + krater(22 + dx, 40, 2.4) + krater(44 + dx, 30, 3);
-    binnen = `<g class="schuif-l">${set(0)}${set(38)}</g>`;
-  } else if (v === "stippen") {
-    const stippen = Array.from({ length: 14 }, (_, i) => {
-      const a = (i / 14) * Math.PI * 2;
-      return `<circle cx="${(28 + 25 * Math.cos(a)).toFixed(1)}" cy="${(28 + 25 * Math.sin(a)).toFixed(1)}" r="${i % 3 ? 1.3 : 2}" fill="rgba(${k[3]},.9)"/>`;
-    }).join("");
-    voor = `<g class="baan" style="animation-duration:24s">${stippen}</g>`;
-    binnen = `<g class="schuif">${golf(28, 2, "rgba(255,255,255,.2)")}</g>`;
+// ------------------------------------------------------------------ hemellichamen
+// Een planeet is een echte bol: elk beeldpunt weet welk stukje van de kaart het laat zien en hoeveel zon daar valt.
+
+const KAART_B = 320, KAART_H = 160;
+const _kaarten = new Map(), _kaartrij = [];
+const banden = (P, q) => {
+  const n = P.length, a = ((q % n) + n) % n, i = Math.floor(a);
+  return mengrgb(P[i], P[(i + 1) % n], glad(a - i));
+};
+// Kraters in een hoogtekaart: donkere bodem, lichte rand, een waas eromheen.
+const kraterkaart = (zaad, aantal) => {
+  const K = new Float32Array(KAART_B * KAART_H), R = toeval(zaad);
+  for (let i = 0; i < aantal; i++) {
+    const cx = R() * KAART_B, cy = (0.1 + R() * 0.8) * KAART_H, r = 3 + R() ** 3 * 17, rek = 1 / Math.max(0.35, Math.cos((cy / KAART_H - 0.5) * Math.PI));
+    for (let y = Math.max(0, Math.floor(cy - r * 1.4)); y <= Math.min(KAART_H - 1, cy + r * 1.4); y++) for (let x = Math.floor(cx - r * 1.4 * rek); x <= cx + r * 1.4 * rek; x++) {
+      const q = Math.hypot((x - cx) / rek, y - cy) / r, p = y * KAART_B + (((x % KAART_B) + KAART_B) % KAART_B);
+      if (q < 0.82) K[p] = Math.min(K[p], -0.36 + q * 0.12);
+      else if (q < 1.05) K[p] = 0.42 * (1 - Math.abs(q - 0.95) / 0.13);
+      else if (q < 1.4) K[p] += 0.12 * (1.4 - q);
+    }
   }
-  return `<svg class="pl" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true">
-    <defs>
-      <radialGradient id="${g}" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="${k[0]}"/><stop offset=".52" stop-color="${k[1]}"/><stop offset=".95" stop-color="${k[2]}"/></radialGradient>
-      <radialGradient id="${s}" cx="30%" cy="28%" r="80%"><stop offset=".55" stop-color="rgba(0,0,0,0)"/><stop offset="1" stop-color="rgba(0,0,10,.55)"/></radialGradient>
-      <clipPath id="${c}"><circle cx="28" cy="28" r="19"/></clipPath>
-    </defs>
-    <circle cx="28" cy="28" r="25" fill="rgba(${k[3]},.10)"/>
-    ${achter}
-    <circle cx="28" cy="28" r="19" fill="url(#${g})"/>
-    <g clip-path="url(#${c})">${binnen}</g>
-    <circle cx="28" cy="28" r="19" fill="url(#${s})"/>
-    ${voor}
-  </svg>`;
+  return K;
+};
+// De kaart van een planeet, in de vorm en de kleur die je koos. Het vierde getal is glans (water).
+const KAARTMAKER = {
+  banden: (u, v, n, m, [l, k, d]) => {
+    const t = n(u * 6, v * 8, 6, 5) - 0.5, g = m(u * 12, v * 28, 12, 4) - 0.5, wit = mengrgb(l, [255, 255, 255], 0.55);
+    return mengrgb(banden([mengrgb(d, k, 0.55), k, l, mengrgb(k, l, 0.4), mengrgb(d, k, 0.3), wit, k], v * 10 + t * 1.8 + g * 0.8), wit, klem((m(u * 9 + 3, v * 9, 9, 4) - 0.6) * 4));
+  },
+  ring: (u, v, n, m, [l, k, d]) => {
+    const t = n(u * 6, v * 9, 6, 5) - 0.5, g = m(u * 14, v * 34, 14, 4) - 0.5, vlek = Math.hypot((u - 0.32) * 7.4, (v - 0.63) * 11 + t * 0.7);
+    const q = banden([mengrgb(k, d, 0.3), mengrgb(l, k, 0.35), l, mengrgb(k, d, 0.15), mengrgb(k, l, 0.5), mengrgb(k, d, 0.45)], v * 11 + t * 1.3 + g * 0.7);
+    return vlek < 1 ? mengrgb(q, mengrgb(d, k, 0.35), glad(klem((1 - vlek) * 2.2)) * 0.8) : q;
+  },
+  maantje: (u, v, n, m, [l, k, d]) => {
+    const h = n(u * 5, v * 3.4, 5, 6), w = klem((m(u * 7 + h, v * 7, 7, 5) - 0.54) * 5);
+    return mengrgb(h < 0.5 ? mengrgb(d, k, klem((h - 0.28) * 4.2)) : mengrgb(k, l, klem((h - 0.5) * 3.4)), [250, 252, 255], w * 0.7);
+  },
+  wolken: (u, v, n, m, [l, k, d]) => {
+    const h = n(u * 5, v * 3.2, 5, 6), kl = m(u * 6, v * 4, 6, 4), land = h > 0.51, breed = Math.abs(v - 0.5) * 2, zee = mengrgb(d, [14, 58, 120], 0.6);
+    let q = land ? mengrgb(mengrgb(k, d, klem((h - 0.51) * 5)), mengrgb(l, [168, 138, 92], 0.45), klem((kl - 0.4) * 2.6)) : mengrgb(zee, mengrgb(zee, [70, 170, 200], 0.55), klem(1 - (0.51 - h) * 9));
+    q = mengrgb(q, [236, 243, 250], klem((breed - 0.8 + (kl - 0.5) * 0.3) * 12));
+    const w = klem((m(u * 7 + h * 0.8, v * 6 + 9, 7, 6) - 0.52) * 5.2);
+    return [...mengrgb(q, [250, 252, 255], w * 0.94), land ? 0 : 255 * (1 - w), land && w < 0.4 && breed < 0.7 && kl > 0.4 ? 1 : 0];
+  },
+  kraters: (u, v, n, m, [l, k, d], krater) => {
+    const q = klem(0.52 + (n(u * 9, v * 6, 9, 6) - 0.5) * 0.9 + krater);
+    return q < 0.5 ? mengrgb(d, k, q * 2) : mengrgb(k, l, q * 2 - 1);
+  },
+  stippen: (u, v, n, m, [l, k, d]) => {
+    const w = n(u * 4, v * 4, 4, 4), g = m(u * 5 + w * 2.6, v * 6 + w * 2.2, 5, 5), q = klem((g - 0.3) * 2.5);
+    return q < 0.5 ? mengrgb(d, k, q * 2) : mengrgb(k, mengrgb(l, [255, 255, 255], 0.3), q * 2 - 1);
+  },
+  zon: (u, v, n) => {
+    const a = klem((n(u * 16, v * 11, 16, 5) - 0.3) * 2.4);
+    return [255, tussen(150, 236, a), tussen(46, 170, a * a)];
+  },
+};
+KAARTMAKER.maantjes = KAARTMAKER.maantje;
+const maakKaart = (vorm, kleur) => {
+  const T = new Uint8ClampedArray(KAART_B * KAART_H * 4), N = new Uint8Array(KAART_B * KAART_H), zaad = 3 + Object.keys(KAARTMAKER).indexOf(vorm) * 4, n = wolkenruis(zaad), m = wolkenruis(zaad + 30);
+  const krater = vorm === "kraters" ? kraterkaart(41, 62) : null, maak = KAARTMAKER[vorm];
+  for (let y = 0, i = 0; y < KAART_H; y++) for (let x = 0; x < KAART_B; x++, i++) {
+    const q = maak(x / KAART_B, y / KAART_H, n, m, kleur, krater ? krater[i] : 0);
+    T[i * 4] = q[0];
+    T[i * 4 + 1] = q[1];
+    T[i * 4 + 2] = q[2];
+    T[i * 4 + 3] = q[3] || 0;
+    // Stadslichtjes op de nachtkant.
+    if (q[4] && husselen(x, y) > 0.8) N[i] = 210;
+  }
+  return { T, N, vorm };
+};
+// Een kaart kost even rekenen. Tot hij klaar is, krijgt de bol een effen kleur; per beeld komt er één bij.
+const kaartVan = (vorm, kleur) => {
+  const s = vorm + kleur.join();
+  const er = _kaarten.get(s);
+  if (er) return er;
+  const T = new Uint8ClampedArray(KAART_B * KAART_H * 4), k = { T, N: new Uint8Array(KAART_B * KAART_H), vorm, wacht: true };
+  for (let i = 0; i < T.length; i += 4) T.set(kleur[1], i);
+  _kaarten.set(s, k);
+  _kaartrij.push(() => Object.assign(k, maakKaart(vorm, kleur), { wacht: false }));
+  return k;
+};
+const kaartStap = () => {
+  const doe = _kaartrij.shift();
+  doe?.();
+  return !!doe;
+};
+
+// Een bol met straal r (in schermpunten van het doek). licht: richting naar de zon [x, y, z], tint: kleur van dat licht.
+class Bol {
+  constructor(vorm, kleur, r, { kantel = 0.35, waas = null, zelf = false } = {}) {
+    Object.assign(this, { r, kantel, waas, zelf, kaart: kaartVan(vorm, kleur) });
+    const d = (this.d = 2 * Math.ceil(r + 1) + 1), max = d * d;
+    [this.k, this.c] = doekje(d, d);
+    this.I = this.c.createImageData(d, d);
+    this.ix = new Int32Array(max);
+    this.U = new Float32Array(max);
+    this.V = new Int32Array(max);
+    this.P = new Float32Array(max * 3);
+    const ct = Math.cos(kantel), st = Math.sin(kantel), m = d / 2;
+    let n = 0;
+    for (let y = 0; y < d; y++) for (let x = 0; x < d; x++) {
+      const dx = (x + 0.5 - m) / r, dy = (y + 0.5 - m) / r, q = dx * dx + dy * dy, a = klem((1 - Math.sqrt(q)) * r + 0.5);
+      if (a <= 0) continue;
+      const z = Math.sqrt(Math.max(0, 1 - q)), lx = dx * ct + dy * st, ly = -dx * st + dy * ct;
+      this.ix[n] = (y * d + x) * 4;
+      this.U[n] = (Math.atan2(lx, z) / TAU + 0.5) * KAART_B;
+      this.V[n] = klem(Math.floor((Math.asin(klem(ly, -1, 1)) / Math.PI + 0.5) * KAART_H), 0, KAART_H - 1) * KAART_B;
+      this.P.set([dx, dy, z], n * 3);
+      this.I.data[(y * d + x) * 4 + 3] = a * 255;
+      n++;
+    }
+    this.n = n;
+    this.L = new Float32Array(n);
+    this.S = new Float32Array(n);
+    this.Z = new Float32Array(n);
+    this.A = new Float32Array(n);
+    this.belicht([-0.6, -0.5, 0.45]);
+  }
+
+  // Alleen opnieuw rekenen als de zon echt ergens anders staat.
+  belicht(l, tint = [255, 246, 232]) {
+    const s = l.map((q) => q.toFixed(2)).join() + tint;
+    if (s === this.stand) return;
+    this.stand = s;
+    this.tint = tint.map((q) => q / 255);
+    const g = Math.hypot(...l), [a, b, c] = l.map((q) => q / g), h = Math.hypot(a, b, c + 1);
+    for (let i = 0; i < this.n; i++) {
+      const dx = this.P[i * 3], dy = this.P[i * 3 + 1], z = this.P[i * 3 + 2], nl = dx * a + dy * b + z * c, dag = glad(klem((nl + 0.1) / 0.72));
+      this.L[i] = this.zelf ? tussen(0.72, 1.12, z) : 0.042 + dag * 1.16 * (0.5 + 0.5 * z ** 0.4);
+      this.S[i] = this.zelf ? 0 : (klem((dx * a + dy * b + z * (c + 1)) / h) ** 46 * 190) / 255;
+      this.Z[i] = this.zelf ? 0 : (1 - dag) ** 5;
+      this.A[i] = this.zelf || !this.waas ? 0 : (1 - z) ** 2.4 * klem(nl * 1.2 + 0.32) * 0.95;
+    }
+    this.gloor = null;
+    if (!this.waas) return;
+    // Het laagje lucht dat aan de zonkant buiten de bol oplicht.
+    const R = Math.min(this.r, 60), w = this.waas;
+    this.gloor = perPunt(R * 3, R * 3, (x, y) => {
+      const dx = (x + 0.5) / R - 1.5, dy = (y + 0.5) / R - 1.5, q = Math.hypot(dx, dy);
+      if (q < 0.94 || q > 1.5) return null;
+      return [...w, 160 * Math.exp(-(q - 0.985) * 13) * klem(((dx * a + dy * b) / q) * 0.75 + 0.42) * klem((q - 0.94) * 24)];
+    });
+  }
+
+  // Midden op (x, y) tekenen; u = schermpunten per eenheid van het doek, draai = stand van de kaart.
+  teken(c, x, y, u, draai) {
+    const { T, N } = this.kaart, D = this.I.data, rot = ((draai % KAART_B) + KAART_B) % KAART_B, [tr, tg, tb] = this.tint, w = this.waas || [0, 0, 0];
+    for (let j = 0; j < this.n; j++) {
+      const p = this.U[j] + rot, a = Math.floor(p), f = p - a, i0 = (this.V[j] + (a % KAART_B)) * 4, i1 = (this.V[j] + ((a + 1) % KAART_B)) * 4, i = this.ix[j], l = this.L[j], s = this.S[j] * T[i0 + 3], z = this.Z[j] * N[i0 >> 2], v = this.A[j];
+      D[i] = (T[i0] + (T[i1] - T[i0]) * f) * l * tr + w[0] * v + s + z;
+      D[i + 1] = (T[i0 + 1] + (T[i1 + 1] - T[i0 + 1]) * f) * l * tg + w[1] * v + s + z * 0.78;
+      D[i + 2] = (T[i0 + 2] + (T[i1 + 2] - T[i0 + 2]) * f) * l * tb + w[2] * v + s * 0.92 + z * 0.42;
+    }
+    this.c.putImageData(this.I, 0, 0);
+    const r = this.r / u, m = this.d / u / 2;
+    if (this.gloor) optellen(c, () => c.drawImage(this.gloor, x - r * 1.5, y - r * 1.5, r * 3, r * 3));
+    c.drawImage(this.k, x - m, y - m, m * 2, m * 2);
+  }
 }
 
-function svgSter(uid, l) {
-  const v = vormSter(l), [kern, gloed] = kleurSter(l);
-  const schijn = `filter:drop-shadow(0 0 4px rgba(${gloed},.95)) drop-shadow(0 0 12px rgba(${gloed},.45))`;
-  if (v === "straal") {
-    return `<svg class="st straal" width="48" height="48" viewBox="-24 -24 48 48" style="${schijn}" aria-hidden="true">
-      <g class="stralen"><path d="M0-23 L1.3-1.3 L23 0 L1.3 1.3 L0 23 L-1.3 1.3 L-23 0 L-1.3-1.3Z" fill="${kern}"/><path d="M-11-11 L0.9-0.9 L11 11 L-0.9 0.9Z M11-11 L0.9 0.9 L-11 11 L-0.9-0.9Z" fill="${kern}" opacity=".75"/></g>
-      <circle r="5.2" fill="#fff"/><circle r="8" fill="rgba(${gloed},.25)"/></svg>`;
+// Trinity's sterrenstelsel van bovenaf: twee armen van sterren om een warme kern. Het paneel kantelt en draait het.
+const stelselbeeld = (() => {
+  let klaar = null;
+  return () => {
+    if (klaar) return klaar;
+    const [k, g] = doekje(420, 420), Q = toeval(5);
+    g.translate(210, 210);
+    g.globalCompositeOperation = "lighter";
+    lichtvlek(g, 0, 0, 205, "120,110,255", 0.4);
+    lichtvlek(g, 0, 0, 120, "150,130,255", 0.35);
+    for (let i = 0; i < 2600; i++) {
+      const t = Q() ** 0.75, r = 12 + t * 188, h = (i % 2) * Math.PI + Math.log(r / 12) * 2.15 + (Q() - 0.5) * (0.9 - t * 0.35) * (Q() + 0.25) * 1.5;
+      const kl = t < 0.22 ? "255,226,180" : Q() > 0.82 ? "255,150,200" : "160,196,255";
+      g.fillStyle = `rgba(${kl},${(1 - t * 0.6) * (0.35 + Q() * 0.65)})`;
+      g.beginPath();
+      g.arc(Math.cos(h) * r, Math.sin(h) * r, 0.7 + Q() ** 6 * 2.4, 0, TAU);
+      g.fill();
+    }
+    for (let i = 0; i < 46; i++) {
+      const t = i / 46, r = 20 + t * 160, h = (i % 2) * Math.PI + Math.log(r / 12) * 2.15;
+      lichtvlek(g, Math.cos(h) * r, Math.sin(h) * r, 30, t < 0.4 ? "190,160,255" : "90,130,255", 0.24);
+    }
+    lichtvlek(g, 0, 0, 62, "255,224,178", 0.95);
+    lichtvlek(g, 0, 0, 24, "255,255,246", 1);
+    return (klaar = k);
+  };
+})();
+
+// De diepte achter het sterrenbeeld: twee lagen nevel met donkere stofbanen, op een kwart van de grootte gerekend.
+const _dek = {};
+const nevelhemel = (laag) => (_dek[laag] ||= (() => {
+  const n = wolkenruis(laag ? 14 : 3), m = wolkenruis(laag ? 19 : 8), K = laag ? [[20, 92, 122], [150, 74, 40]] : [[34, 66, 150], [128, 44, 132]];
+  return perPunt(400, 260, (x, y) => {
+    const X = x / 74, Y = y / 74, w = n(X * 0.9, Y * 0.9, 1e6, 3), q = n(X + w * 1.7, Y * 1.3 + w * 1.3, 1e6, 5), k = klem((m(X * 0.55 + 5, Y * 0.55, 1e6, 3) - 0.36) * 3.4), st = m(X * 1.7 + w * 2.2, Y * 2.2, 1e6, 4);
+    const f = klem((q - (laag ? 0.5 : 0.43)) * 3) ** 1.5 * (1 - 0.75 * klem((st - 0.5) * 4.5));
+    return [...mengrgb(K[0], K[1], k), 235 * f];
+  });
+})());
+// Een tegel met sterren in allerlei groottes en tinten; de lagen schuiven met een eigen snelheid.
+const sterrentegel = (laag) => (_dek[`t${laag}`] ||= (() => {
+  const b = [600, 800, 1000][laag], [k, g] = doekje(b, b), R = toeval(77 + laag * 13), KL = ["255,236,214", "206,222,255", "255,255,255", "255,214,180"];
+  g.globalCompositeOperation = "lighter";
+  for (let i = 0; i < [210, 150, 46][laag]; i++) {
+    const x = 20 + R() * (b - 40), y = 20 + R() * (b - 40), h = R() ** 4, kl = KL[Math.floor(R() * 4)], r = [0.45, 0.6, 0.8][laag] + h * [0.35, 0.6, 1][laag];
+    g.fillStyle = `rgba(${kl},${[0.35, 0.5, 0.75][laag] + h * 0.25})`;
+    g.beginPath();
+    g.arc(x, y, r, 0, TAU);
+    g.fill();
+    if (h > 0.5) lichtvlek(g, x, y, r * 6, kl, 0.45);
   }
-  if (v === "pulsar") {
-    return `<svg class="st pulsar" width="44" height="44" viewBox="-22 -22 44 44" style="${schijn}" aria-hidden="true">
-      <g class="stralen"><path d="M0-21 L2.2 0 L0 21 L-2.2 0Z" fill="rgba(${gloed},.75)"/></g>
-      <circle class="golf" r="7" fill="none" stroke="rgba(${gloed},.8)" stroke-width="1.2"/>
-      <circle r="4" fill="#fff"/></svg>`;
+  return k;
+})());
+// Een flonkering met vier zachte stralen, zoals door een lens.
+const glinster = (kleur, L = 17, dik = 0.8) => {
+  const [k, c] = doekje(L * 4, L * 4);
+  c.scale(2, 2);
+  c.globalCompositeOperation = "lighter";
+  sprankel(c, L, L, L, kleur, 1, dik);
+  lichtvlek(c, L, L, L * 0.45, kleur, 0.9);
+  lichtvlek(c, L, L, L * 0.14, "255,255,255", 1);
+  return k;
+};
+const sprankel = (c, x, y, L, kleur, a = 1, dik = 0.8) => {
+  lichtvlek(c, x, y, L, kleur, a, dik);
+  lichtvlek(c, x, y, dik, kleur, a, L);
+};
+
+// Het zwarte gat: een schijf van gloeiend gas, de boog licht die eromheen buigt, en in het midden niets.
+function tekenGat(c, r, T, fel = 1) {
+  c.save();
+  c.rotate(-0.22);
+  c.globalCompositeOperation = "lighter";
+  lichtvlek(c, 0, 0, r * 4.6, "255,130,50", 0.42 * fel, r * 2.6);
+  const helft = (van, tot) => {
+    for (let i = 0; i < 13; i++) {
+      const f = i / 12, q = r * (1.42 + f * 1.65), g = c.createLinearGradient(-q, 0, q, 0), kl = f < 0.25 ? "255,240,214" : f < 0.6 ? "255,182,96" : "232,92,36", a = (0.95 - f * 0.75) * (0.72 + 0.28 * Math.sin(i * 2.7 + T * 0.8)) * fel;
+      g.addColorStop(0, `rgba(${kl},${a})`);
+      g.addColorStop(0.55, `rgba(${kl},${a * 0.55})`);
+      g.addColorStop(1, `rgba(${kl},${a * 0.22})`);
+      c.strokeStyle = g;
+      c.lineWidth = r * 0.17;
+      c.beginPath();
+      c.ellipse(0, 0, q, q * 0.23, 0, van, tot);
+      c.stroke();
+    }
+  };
+  helft(Math.PI, TAU);
+  for (const [q, b, a] of [[1.3, 0.34, 0.3], [1.22, 0.16, 0.65]]) {
+    const g = c.createLinearGradient(-r * 1.4, 0, r * 1.4, 0);
+    g.addColorStop(0, `rgba(255,226,180,${a})`);
+    g.addColorStop(1, `rgba(255,140,60,${a * 0.35})`);
+    c.strokeStyle = g;
+    c.lineWidth = r * b;
+    c.beginPath();
+    c.arc(0, 0, r * q, 0, TAU);
+    c.stroke();
   }
-  if (v === "komeet") {
-    return `<svg class="st komeet" width="56" height="32" viewBox="-40 -16 56 32" style="${schijn}" aria-hidden="true">
-      <defs><linearGradient id="kg-${uid}" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="rgba(${gloed},.9)"/><stop offset="1" stop-color="rgba(${gloed},0)"/></linearGradient></defs>
-      <path class="staart" d="M6 -3.5 Q-14 -8 -38 -13 Q-16 -2 6 3.5Z" fill="url(#kg-${uid})"/>
-      <circle cx="8" r="4.6" fill="${kern}"/><circle cx="8" r="2.4" fill="#fff"/></svg>`;
+  c.globalCompositeOperation = "source-over";
+  c.fillStyle = "#010105";
+  c.beginPath();
+  c.arc(0, 0, r * 1.08, 0, TAU);
+  c.fill();
+  c.globalCompositeOperation = "lighter";
+  c.strokeStyle = "rgba(255,238,210,.9)";
+  c.lineWidth = r * 0.055;
+  c.beginPath();
+  c.arc(0, 0, r * 1.1, 0, TAU);
+  c.stroke();
+  helft(0, Math.PI);
+  c.setLineDash([r * 0.7, r * 1.6, r * 0.25, r * 2.1]);
+  c.strokeStyle = "rgba(255,244,222,.5)";
+  c.lineWidth = r * 0.07;
+  for (const [q, v] of [[1.6, 3.4], [2.1, 2.4], [2.7, 1.6]]) {
+    c.lineDashOffset = T * v * r;
+    c.beginPath();
+    c.ellipse(0, 0, r * q, r * q * 0.23, 0, 0, Math.PI);
+    c.stroke();
   }
-  if (v === "hoop") {
-    const punten = [[0, 0, 2.6], [-8, -5, 1.8], [7, -6, 2], [-5, 7, 1.7], [8, 5, 1.9], [1, -11, 1.4], [-11, 2, 1.3]];
-    return `<svg class="st hoop" width="36" height="36" viewBox="-18 -18 36 36" style="${schijn}" aria-hidden="true">
-      ${punten.map(([x, y, r], i) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${i ? kern : "#fff"}" style="animation-delay:${(i * 0.37).toFixed(2)}s"/>`).join("")}</svg>`;
-  }
-  return `<svg class="st fonkel" width="32" height="32" viewBox="-16 -16 32 32" style="${schijn}" aria-hidden="true">
-    <g class="stralen"><path d="M0-14 L1.1-1.1 L14 0 L1.1 1.1 L0 14 L-1.1 1.1 L-14 0 L-1.1-1.1Z" fill="${kern}"/></g>
-    <circle r="3.4" fill="#fff"/></svg>`;
+  c.restore();
 }
 
-function svgEinde(uid, l) {
-  if (l.vorm === "supernova") {
-    const spaken = Array.from({ length: 8 }, (_, i) => {
-      const a = (i / 8) * Math.PI * 2, r = i % 2 ? 15 : 24;
-      return `<line x1="0" y1="0" x2="${(r * Math.cos(a)).toFixed(1)}" y2="${(r * Math.sin(a)).toFixed(1)}" stroke="rgba(255,235,200,.8)" stroke-width="${i % 2 ? 0.8 : 1.2}"/>`;
-    }).join("");
-    return `<svg class="ei supernova" width="64" height="64" viewBox="-32 -32 64 64" aria-hidden="true">
-      <defs><radialGradient id="sn-${uid}"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".25" stop-color="#FFE6B0"/><stop offset=".6" stop-color="rgba(255,120,80,.35)"/><stop offset="1" stop-color="rgba(160,80,255,0)"/></radialGradient></defs>
-      <circle r="28" fill="url(#sn-${uid})"/>
-      <g class="spaken">${spaken}</g>
-      <circle class="golf" r="10" fill="none" stroke="#FFD27A" stroke-width="1.4"/>
-      <circle class="golf" r="10" fill="none" stroke="#FF9AC8" stroke-width="1" style="animation-delay:1.3s"/>
-      <circle r="6" fill="#fff"/></svg>`;
+const coronabeeld = (z) => (_dek[`c${z}`] ||= (() => {
+  const v = wolkenruis(20 + z);
+  return perPunt(240, 240, (x, y) => {
+    const dx = x / 120 - 1, dy = y / 120 - 1, q = Math.hypot(dx, dy);
+    if (q > 1 || q < 0.12) return null;
+    const f = Math.exp(-(q - 0.2) * 7) * (0.35 + 1.25 * v((Math.atan2(dy, dx) / TAU + 0.5) * 18, q * 2.2, 18, 4) ** 1.6) * glad(klem((1 - q) * 3));
+    return [255, 176 + 50 * f, 84 + 90 * f, 255 * klem(f)];
+  });
+})());
+// Wat er na een ontploffing van een ster overblijft: een rafelige schil van gas.
+const schilbeeld = () => (_dek.schil ||= (() => {
+  const v = wolkenruis(52), m = wolkenruis(57);
+  return perPunt(200, 200, (x, y) => {
+    const dx = x / 100 - 1, dy = y / 100 - 1, w = v(dx * 2.4 + 7, dy * 2.4 + 7, 1e6, 4) - 0.5, q = Math.hypot(dx, dy) + w * 0.36;
+    if (q > 1) return null;
+    const draad = 1 - Math.abs(2 * m(dx * 4 + w * 3 + 9, dy * 4 + w * 3 + 9, 1e6, 5) - 1), schil = Math.exp(-(((q - 0.6) / 0.17) ** 2)), kern = Math.exp(-((q / 0.36) ** 2)), k = klem(q * 1.35 - 0.2);
+    const kl = k < 0.5 ? mengrgb([255, 214, 150], [255, 112, 92], k * 2) : mengrgb([255, 112, 92], [126, 100, 255], k * 2 - 1);
+    return [...kl, 255 * klem((schil * (0.25 + draad ** 5 * 1.5) + kern * 0.5) * glad(klem((1 - Math.hypot(dx, dy)) * 4)))];
+  });
+})());
+const staartbeeld = (kleur) => (_dek[`s${kleur}`] ||= (() => {
+  const v = wolkenruis(66), [r, g, b] = kleur.split(",").map(Number);
+  return perPunt(150, 72, (x, y) => {
+    const l = 1 - x / 150, breedte = 0.12 + l * 0.8, q = Math.abs(y / 36 - 1) / breedte;
+    if (q > 1) return null;
+    const f = v(l * 2.2 + 3, (y / 36 - 1) / breedte * 5 + 9, 1e6, 4), a = glad(klem((1 - q) * 1.6)) * (1 - l) ** 1.35 * (0.35 + 1.1 * f);
+    return [tussen(255, r, klem(l * 2.4 + 0.1)), tussen(255, g, klem(l * 2.4 + 0.1)), tussen(255, b, klem(l * 2.4 + 0.1)), 255 * klem(a)];
+  });
+})());
+
+const PLANEETSTRAAL = 21, ZONSTRAAL = 22;
+// De ring van een planeet, met de schaduw van de bol erop. Alles in eenheden van de planeetstraal.
+const ringbeeld = (R, kleur, l) => {
+  const v = wolkenruis(44), B = R * 3.8, st = Math.sin(-0.36), ct = Math.cos(-0.36), s = 0.27, w = Math.sqrt(1 - s * s), g = Math.hypot(...l), [a, b, c] = l.map((q) => q / g);
+  return perPunt(B, B * 0.62, (x, y) => {
+    const dx = (x + 0.5 - B / 2) / R, dy = (y + 0.5 - B * 0.31) / R, U = dx * ct + dy * st, W = (-dx * st + dy * ct) / s, q = Math.hypot(U, W);
+    if (q < 1.22 || q > 1.82 || (q > 1.55 && q < 1.59)) return null;
+    const d = v(q * 26, 3, 1e6, 4), P = [dx, dy, W * w], t = P[0] * a + P[1] * b + P[2] * c, ver = Math.hypot(P[0] - a * t, P[1] - b * t, P[2] - c * t), schaduw = t < 0 ? klem((ver - 0.93) * 7) : 1;
+    const kl = mengrgb(kleur[1], kleur[0], klem(d * 1.5 - 0.1)), licht = 0.12 + 0.98 * schaduw;
+    return [...kl.map((k) => k * licht), 235 * klem((q - 1.22) * 18) * klem((1.82 - q) * 14) * klem(0.25 + d * 0.95)];
+  });
+};
+
+// Eén hemellichaam met zijn eigen doekje. Het paneel geeft de klok, het licht en de scherpte door.
+const LIJFMAAT = {
+  zon: [214, 214], planeet: [96, 84], zwart_gat: [96, 66], supernova: [92, 92],
+  fonkel: [56, 56], straal: [76, 76], pulsar: [76, 76], komeet: [92, 56], hoop: [64, 64],
+};
+class Lijf {
+  constructor(l) {
+    this.l = l;
+    this.eigen = ((l.x || 0) * 0.13 + (l.y || 0) * 0.37) % TAU;
+    [this.k, this.c] = doekje(1, 1);
+    this.k.className = "lijf";
+    this.k.setAttribute("aria-hidden", "true");
+    this.u = 0;
+    this.vuil = true;
   }
-  const boog = (b) => `<path d="M-31 0 A31 9 0 0 ${b} 31 0" fill="none" stroke="url(#zg-${uid})" stroke-width="${b ? 5 : 6}"/>`;
-  return `<svg class="ei zwart_gat" width="76" height="52" viewBox="-38 -26 76 52" aria-hidden="true">
-    <defs><linearGradient id="zg-${uid}" x1="0" x2="1"><stop offset="0" stop-color="#8B4BE0"/><stop offset=".45" stop-color="#FF8A4C"/><stop offset=".6" stop-color="#FFD9A0"/><stop offset="1" stop-color="#8B4BE0"/></linearGradient>
-      <radialGradient id="zh-${uid}"><stop offset=".3" stop-color="rgba(255,170,90,.35)"/><stop offset="1" stop-color="rgba(255,170,90,0)"/></radialGradient></defs>
-    <ellipse rx="36" ry="18" fill="url(#zh-${uid})"/>
-    <g transform="rotate(-14)">
-      ${boog(1)}
-      <circle r="10.5" fill="#000" stroke="#FFD9A0" stroke-width="1.3"/>
-      ${boog(0)}
-      <ellipse class="wervel" rx="31" ry="9" fill="none" stroke="rgba(255,244,220,.75)" stroke-width="1.1" stroke-dasharray="3 9"/>
-    </g></svg>`;
+
+  get wat() {
+    const l = this.l;
+    return l.soort === "zon" || l.soort === "planeet" ? l.soort : l.soort === "ster" ? vormSter(l) : l.vorm === "supernova" ? "supernova" : "zwart_gat";
+  }
+
+  // Alles wat van vorm, kleur en scherpte afhangt.
+  opnieuw(u) {
+    const l = this.l, wat = this.wat, [b, h] = LIJFMAAT[wat] || LIJFMAAT.fonkel, stand = `${wat}|${u}|${l.soort === "planeet" ? vormPlaneet(l) + kleurPlaneet(l).join() : l.kleur}|${!!l.maan}`;
+    if (stand === this.stand) return;
+    this.stand = stand;
+    this.u = u;
+    this.b = b;
+    this.h = h;
+    this.k.width = Math.ceil(b * u);
+    this.k.height = Math.ceil(h * u);
+    this.k.style.width = `${b}px`;
+    this.k.style.height = `${h}px`;
+    this.bol = this.ring = this.manen = null;
+    this.vuil = true;
+    if (wat === "zon") {
+      const maan = [[238, 242, 252], [176, 188, 214], [78, 90, 122]];
+      this.bol = new Bol(l.maan ? "kraters" : "zon", l.maan ? maan : [[255, 236, 170], [255, 190, 90], [255, 150, 46]], ZONSTRAAL * u, l.maan ? { waas: [150, 176, 240], kantel: 0.2 } : { zelf: true });
+      if (l.maan) this.bol.belicht([-0.5, -0.45, 0.74], [236, 242, 255]);
+    } else if (wat === "planeet") {
+      const K = kleurPlaneet(l), k = K.slice(0, 3).map(rgbVan), v = vormPlaneet(l);
+      this.kleur = k;
+      this.bol = new Bol(KAARTMAKER[v] ? v : "banden", k, PLANEETSTRAAL * u, { waas: v === "kraters" ? mengrgb(k[2], k[1], 0.35) : mengrgb(k[1], K[3].split(",").map(Number), 0.45), kantel: { ring: 0.32, stippen: -0.4 }[v] ?? 0.4 });
+      if (v === "maantje" || v === "maantjes") this.manen = [[3.7, 31, 9, 0, 9], ...(v === "maantjes" ? [[2.7, 27, 13, 2.2, -15]] : [])].map(([r, ...q]) => [new Bol("kraters", [[244, 246, 252], [186, 194, 212], [92, 100, 124]], r * u), r, ...q]);
+    }
+  }
+
+  // T: seconden, aan: beweegt dit soort lichaam, licht en tint: waar de zon staat en welke kleur hij geeft.
+  teken(T, aan, licht, tint) {
+    const { c, u, b, h, l } = this, t = aan ? T : 3;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, this.k.width, this.k.height);
+    c.setTransform(u, 0, 0, u, (b / 2) * u, (h / 2) * u);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = "source-over";
+    this[{ zon: "_zon", planeet: "_planeet", zwart_gat: "_gat", supernova: "_nova" }[this.wat] || "_ster"](c, u, t, licht, tint, l);
+    this.vuil = false;
+  }
+
+  _zon(c, u, t, licht, tint, l) {
+    const r = ZONSTRAAL;
+    c.globalCompositeOperation = "lighter";
+    if (l.maan) {
+      lichtvlek(c, 0, 0, r * 4, "150,180,255", 0.42);
+      lichtvlek(c, 0, 0, r * 2, "206,220,255", 0.4);
+      c.globalCompositeOperation = "source-over";
+      return this.bol.teken(c, 0, 0, u, 40);
+    }
+    lichtvlek(c, 0, 0, r * 4.8, "255,150,60", 0.5);
+    for (const i of [0, 1]) {
+      const d = r * (4.5 + 0.12 * Math.sin(t * 0.7 + i * 2));
+      c.save();
+      c.rotate((i ? -1 : 1) * t * 0.035);
+      c.drawImage(coronabeeld(i), -d, -d, d * 2, d * 2);
+      c.restore();
+    }
+    c.globalCompositeOperation = "source-over";
+    this.bol.teken(c, 0, 0, u, t * 1.6);
+    c.globalCompositeOperation = "lighter";
+    lichtvlek(c, 0, 0, r * 1.9, "255,226,170", 0.75);
+    lichtvlek(c, 0, 0, r * 4.8, "255,200,130", 0.45, 1.6);
+  }
+
+  _planeet(c, u, t, licht, tint, l) {
+    const v = vormPlaneet(l), r = PLANEETSTRAAL;
+    this.bol.belicht(licht, tint);
+    const tempo = { banden: 5, ring: 6, stippen: -4.5, kraters: 2.4 }[v] || 3.4, wiebel = Math.sin(t * 0.5) * 0.05;
+    if (v === "ring") {
+      const s = licht.map((q) => q.toFixed(1)).join();
+      if (!this.ring || this.ringstand !== s) (this.ring = ringbeeld(r * u, this.kleur, licht)), (this.ringstand = s);
+    }
+    const ring = (voor) => {
+      c.save();
+      c.rotate(wiebel - 0.36);
+      c.beginPath();
+      c.rect(-60, voor ? 0 : -60, 120, 60);
+      c.clip();
+      c.rotate(0.36);
+      const B = this.ring.width / u, H = this.ring.height / u;
+      c.drawImage(this.ring, -B / 2, -H / 2, B, H);
+      c.restore();
+    };
+    // Rotsblokken in een baan: eerst wat erachter zit, dan de bol, dan wat ervoor komt.
+    const gordel = (voor) => {
+      const ct = Math.cos(-0.3), st = Math.sin(-0.3);
+      for (let i = 0; i < 46; i++) {
+        const h = husselen(i, 3) * TAU + t * (0.24 + husselen(i, 5) * 0.05), q = r * (1.5 + husselen(i, 4) * 0.28), X = Math.cos(h) * q, Y = Math.sin(h) * q * 0.27;
+        if (Math.sin(h) > 0 !== voor) continue;
+        const x = X * ct - Y * st, y = X * st + Y * ct, m = 0.45 + husselen(i, 6) ** 3 * 1.5, z = klem(0.5 + (x * licht[0] + y * licht[1]) / r * 0.5, 0.2, 1);
+        c.fillStyle = `rgb(${mengrgb(this.kleur[2], mengrgb(this.kleur[0], [255, 255, 255], 0.3), z).join()})`;
+        c.beginPath();
+        c.ellipse(x, y, m, m * 0.8, i, 0, TAU);
+        c.fill();
+      }
+    };
+    const maantjes = (voor) => {
+      for (const [bol, m, rx, ry, h0, duur] of this.manen || []) {
+        const h = h0 + (t / duur) * TAU, y = Math.sin(h);
+        if (y > 0 !== voor) continue;
+        bol.belicht(licht, tint);
+        bol.teken(c, Math.cos(h) * rx, y * ry - Math.cos(h) * 6, u, t * 4);
+      }
+    };
+    if (v === "ring") ring(false);
+    if (v === "stippen") gordel(false);
+    maantjes(false);
+    this.bol.teken(c, 0, 0, u, t * tempo);
+    maantjes(true);
+    if (v === "ring") ring(true);
+    if (v === "stippen") gordel(true);
+  }
+
+  _ster(c, u, t, licht, tint, l) {
+    const [kern, gloed] = kleurSter(l), wit = rgbVan(kern).join(), v = this.wat, f = 0.5 + 0.5 * Math.sin(t * 1.96 + this.eigen);
+    c.globalCompositeOperation = "lighter";
+    if (v === "straal") {
+      lichtvlek(c, 0, 0, 34, gloed, 0.55);
+      c.rotate(t * 0.13);
+      sprankel(c, 0, 0, 35, gloed, 0.85, 1.7);
+      sprankel(c, 0, 0, 31, wit, 0.95, 0.8);
+      c.rotate(Math.PI / 4);
+      sprankel(c, 0, 0, 19 + f * 3, gloed, 0.7, 1.1);
+      lichtvlek(c, 0, 0, 13, wit, 0.95);
+      lichtvlek(c, 0, 0, 7, "255,255,255", 1);
+    } else if (v === "pulsar") {
+      const p = (t % 2.4) / 2.4;
+      lichtvlek(c, 0, 0, 24, gloed, 0.55);
+      c.strokeStyle = `rgba(${gloed},${0.55 * (1 - p)})`;
+      c.lineWidth = 1.4 * (1 - p) + 0.2;
+      c.beginPath();
+      c.arc(0, 0, 6 + p * 22, 0, TAU);
+      c.stroke();
+      c.save();
+      c.rotate(t * 2.1 + 0.5);
+      // Twee bundels licht, zoals een vuurtoren.
+      for (const k of [-1, 1]) {
+        const g = c.createLinearGradient(0, 0, 0, k * 34);
+        g.addColorStop(0, `rgba(${wit},.95)`);
+        g.addColorStop(0.35, `rgba(${gloed},.42)`);
+        g.addColorStop(1, `rgba(${gloed},0)`);
+        c.fillStyle = g;
+        for (const b of [5.5, 3, 1.2]) {
+          c.globalAlpha = 0.5;
+          c.beginPath();
+          c.moveTo(-0.6, 0);
+          c.lineTo(-b, k * 34);
+          c.lineTo(b, k * 34);
+          c.lineTo(0.6, 0);
+          c.fill();
+        }
+        c.globalAlpha = 1;
+      }
+      c.restore();
+      lichtvlek(c, 0, 0, 10, wit, 0.95);
+      lichtvlek(c, 0, 0, 5, "255,255,255", 1);
+    } else if (v === "komeet") {
+      c.save();
+      c.translate(9, 1);
+      c.rotate(0.26);
+      const a = 0.8 + 0.2 * Math.sin(t * 3.7 + this.eigen);
+      c.globalAlpha = a;
+      c.drawImage(staartbeeld(gloed), -50, -12, 54, 24);
+      c.globalAlpha = 0.6;
+      c.drawImage(staartbeeld("190,214,255"), -44, -6 + Math.sin(t * 1.3) * 0.8, 47, 12);
+      c.restore();
+      lichtvlek(c, 9, 1, 15, gloed, 0.75);
+      sprankel(c, 9, 1, 12, wit, 0.6, 0.7);
+      lichtvlek(c, 9, 1, 7, wit, 1);
+      lichtvlek(c, 9, 1, 4, "255,255,255", 1);
+    } else if (v === "hoop") {
+      lichtvlek(c, 0, 0, 27, gloed, 0.5);
+      for (let i = 0; i < 24; i++) {
+        const h = husselen(i, 11) * TAU, q = husselen(i, 12) ** 1.5 * 15, m = i < 5 ? 1.9 : 0.8 + husselen(i, 13), a = 0.55 + 0.45 * Math.sin(t * (1.2 + husselen(i, 14)) + i * 2);
+        lichtvlek(c, Math.cos(h) * q, Math.sin(h) * q, m * 3.4, i % 3 ? wit : gloed, a);
+        lichtvlek(c, Math.cos(h) * q, Math.sin(h) * q, m * 1.3, "255,255,255", a);
+        if (i < 4) sprankel(c, Math.cos(h) * q, Math.sin(h) * q, 7 * a, wit, 0.6, 0.5);
+      }
+    } else {
+      lichtvlek(c, 0, 0, 22 + f * 3, gloed, 0.55);
+      sprankel(c, 0, 0, 17 + f * 8, gloed, 0.8, 1.2);
+      sprankel(c, 0, 0, 15 + f * 7, wit, 0.9, 0.6);
+      lichtvlek(c, 0, 0, 9, wit, 0.95);
+      lichtvlek(c, 0, 0, 4.6, "255,255,255", 1);
+    }
+  }
+
+  _gat(c, u, t) {
+    tekenGat(c, 9.6, t);
+  }
+
+  _nova(c, u, t) {
+    const p = (t % 5.2) / 5.2, k = 1 + Math.sin(t * 1.2) * 0.03;
+    c.globalCompositeOperation = "lighter";
+    lichtvlek(c, 0, 0, 44, "255,130,90", 0.4);
+    for (const [s, h, a] of [[1, 0.02, 0.95], [0.8, -0.03, 0.55]]) {
+      c.save();
+      c.rotate(t * h + s);
+      c.globalAlpha = a;
+      c.drawImage(schilbeeld(), -40 * s * k, -40 * s * k, 80 * s * k, 80 * s * k);
+      c.restore();
+    }
+    c.strokeStyle = `rgba(255,226,190,${0.5 * (1 - p) ** 1.5})`;
+    c.lineWidth = 1.6 * (1 - p) + 0.2;
+    c.beginPath();
+    c.ellipse(0, 0, 8 + p * 34, (8 + p * 34) * 0.9, 0.3, 0, TAU);
+    c.stroke();
+    sprankel(c, 0, 0, 30, "255,214,170", 0.85, 1.1);
+    lichtvlek(c, 0, 0, 14, "255,232,200", 0.95);
+    lichtvlek(c, 0, 0, 7, "255,255,255", 1);
+  }
 }
 
 // ------------------------------------------------------------------ nevels
@@ -245,6 +783,13 @@ const NEVELPALET = {
   wit: [[70, 85, 130], [165, 185, 225], [225, 205, 245], [255, 255, 255]],
 };
 const vormNevel = (l) => (VORMNAAM_NEVEL[l.vorm] ? l.vorm : NEVELVORM[l.keuze] || "vlinder");
+// De kleuren van een hemellichaam, van licht naar donker, voor wie het in een andere stijl natekent.
+const lijfkleur = (l) => {
+  if (l.soort === "planeet") return kleurPlaneet(l).slice(0, 3);
+  if (l.soort === "nevel") return [2, 1, 0].map((i) => `rgb(${NEVELPALET[kleurNevel(l)][i].join()})`);
+  if (l.soort === "ster") return [kleurSter(l)[0], `rgb(${kleurSter(l)[1]})`, `rgb(${mengrgb(kleurSter(l)[1].split(",").map(Number), [20, 20, 50], 0.6).join()})`];
+  return l.vorm === "supernova" ? ["#FFE9C0", "#FF7A5C", "#6A3AD0"] : ["#FFE2A8", "#FF8A3C", "#7A2E12"];
+};
 const kleurNevel = (l) => (NEVELPALET[l.kleur] ? l.kleur : NEVELKLEUR[l.keuze] || "paars");
 
 const _nevels = {};
@@ -350,126 +895,35 @@ function nevelBeeld(vorm, kleur) {
 // Bezoekers en ontmoetingen op één doek achter de sterrenbeelden. Het doek tekent alleen als er iets vliegt.
 // Alles vliegt van links naar rechts; de helft van de keren wordt het hele tafereel gespiegeld.
 
-const klem = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-const fase = (t, a, b) => klem((t - a) / (b - a));
-const glad = (x) => x * x * (3 - 2 * x);
-const tussen = (a, b, f) => a + (b - a) * f;
-// Een hoek tussen -180 en 180 graden: zo komt iets dat tolde langs de kortste weg weer recht.
-const rechtom = (h) => Math.atan2(Math.sin(h), Math.cos(h));
-
-// ---- hoekige schepen: een paar vlakken, echt in 3D gedraaid, elk vlak een eigen tint
-function lichaam3d() {
-  const punten = [], vlakken = [];
-  return {
-    punten,
-    vlakken,
-    vlak(kleur, ...ps) {
-      const i = ps.map((p) => punten.push(p) - 1);
-      vlakken.push([kleur, i]);
-    },
-    doos(kleur, x, y, z, b, h, d) {
-      const p = (i, j, k) => [x + (i * b) / 2, y + (j * h) / 2, z + (k * d) / 2];
-      for (const [u, v, w] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]])
-        for (const s of [-1, 1]) {
-          const hoek = (a, c) => {
-            const q = [0, 0, 0];
-            q[u] = s;
-            q[v] = a * s;
-            q[w] = c;
-            return p(...q);
-          };
-          this.vlak(kleur, hoek(-1, -1), hoek(1, -1), hoek(1, 1), hoek(-1, 1));
-        }
-    },
-  };
-}
-
-const KOMEETJAGER = (() => {
-  const m = lichaam3d();
-  const ring = (x, r, n, draai = 0) => Array.from({ length: n }, (_, i) => [x, r * Math.cos(((i + draai) / n) * 2 * Math.PI), r * Math.sin(((i + draai) / n) * 2 * Math.PI)]);
-  const voor = ring(4, 8, 6), achter = ring(-9, 5.5, 6);
-  const tint = [[40, 190, 190], [70, 215, 205], [30, 165, 175]];
-  for (let i = 0; i < 6; i++) {
-    const j = (i + 1) % 6;
-    m.vlak(tint[i % 3], [15, 0, 0], voor[i], voor[j]);
-    m.vlak(tint[(i + 1) % 3], voor[i], achter[i], achter[j], voor[j]);
+// ---- materiaal: hoe een figuur het licht vangt
+// Waar de zon staat, gezien vanuit het figuur dat nu getekend wordt. zet() vult dit in.
+const LICHT = { x: -0.6, y: -0.7 };
+// Wat zelf licht geeft (lampjes, motoren, een straal) komt er na de schaduw pas op.
+const NAGLOED = [];
+const straks = (c, doe) => NAGLOED.push([c.getTransform(), c.globalAlpha, doe]);
+const _tinten = new Map(), _paden = new Map();
+// Van één kleur vier tinten: in de zon, gewoon, in de schaduw en diep in de schaduw.
+const tinten = (kl) => {
+  let q = _tinten.get(kl);
+  if (!q) {
+    const b = rgbVan(kl), rgb = (d, f) => `rgb(${mengrgb(b, d, f).join()})`;
+    q = { l: rgb([255, 250, 236], 0.58), b: `rgb(${b.join()})`, d: rgb([10, 12, 36], 0.52), z: rgb([5, 7, 24], 0.8) };
+    if (_tinten.size > 500) _tinten.clear();
+    _tinten.set(kl, q);
   }
-  m.vlak([255, 190, 110], ...achter.slice().reverse());
-  // De hoepel: acht losse stukken, twee ervan zijn motoren.
-  const bu = ring(-1, 17, 8, 0.5), bi = ring(-1, 13.5, 8, 0.5), au = ring(-6, 17, 8, 0.5), ai = ring(-6, 13.5, 8, 0.5);
-  for (let i = 0; i < 8; i++) {
-    const j = (i + 1) % 8, k = i % 4 === 1 ? [255, 140, 50] : i % 2 ? [55, 120, 140] : [75, 150, 165];
-    m.vlak(k, bi[i], bu[i], bu[j], bi[j]);
-    m.vlak(k, au[i], ai[i], ai[j], au[j]);
-    m.vlak(k, bu[i], au[i], au[j], bu[j]);
-    m.vlak(k, ai[i], bi[i], bi[j], ai[j]);
+  return q;
+};
+const pad = (d) => {
+  let p = _paden.get(d);
+  if (!p) {
+    if (_paden.size > 400) _paden.clear();
+    _paden.set(d, (p = new Path2D(d)));
   }
-  return m;
-})();
-
-// De Nachtvlinder: een slanke romp met vier uitklapbare zonnezeilen. `open` gaat van 0 (dicht) tot 1.
-function nachtvlinder(open) {
-  const m = lichaam3d();
-  const snede = (x, r, p = 0.75) => Array.from({ length: 6 }, (_, i) => [x, r * p * Math.cos((i / 6) * 2 * Math.PI), r * Math.sin((i / 6) * 2 * Math.PI)]);
-  const delen = [[30, 5], [14, 9], [-18, 8], [-36, 4]].map(([x, r]) => snede(x, r));
-  const paars = [[92, 66, 150], [70, 48, 122], [112, 84, 172]], raam = [255, 226, 150];
-  for (let i = 0; i < 6; i++) {
-    const j = (i + 1) % 6;
-    m.vlak([200, 206, 224], [48, 0, 0], delen[0][i], delen[0][j]);
-    delen.slice(1).forEach((b, k) => m.vlak(k === 2 ? [175, 182, 205] : paars[(i + k) % 3], delen[k][i], b[i], b[j], delen[k][j]));
-  }
-  m.vlak([140, 220, 255], ...delen[3]);
-  // Lichtgevende raampjes op de flanken.
-  for (const z of [-1, 1]) for (let i = 0; i < 4; i++) m.doos(raam, 8 - i * 7, -1.5, z * 8.6, 3.4, 2, 1);
-  // Zeilen: ingeklapt liggen ze langs de romp naar achteren, open staan ze schuin als vleugels.
-  const o = 0.25 + open * 0.95;
-  for (const op of [-1, 1]) for (const z of [-1, 1]) {
-    const punt = (x, l) => [x - l * (1 - open) * 0.7, op * l * Math.sin(o) * 0.95, z * (6 + l * Math.cos(o) * 0.8)];
-    const [a, b] = op < 0 ? [6, -10] : [-12, -26], l = op < 0 ? 44 : 32;
-    m.vlak([150, 105, 215], punt(a, 0), punt(a - 4, l), punt((a + b) / 2 - 6, l * 0.62), punt((a + b) / 2, 0));
-    m.vlak([196, 200, 224], punt((a + b) / 2, 0), punt((a + b) / 2 - 6, l * 0.62), punt(b - 14, l * 0.8), punt(b, 0));
-  }
-  return m;
-}
-
-function teken3d(c, m, rol, stamp, gier) {
-  // In stapjes draaien, zoals toen een beeldje per keer.
-  const stap = (h) => Math.round(h / 0.09) * 0.09;
-  const [cr, sr, cp, sp, cy, sy] = [rol, stamp, gier].flatMap((h) => [Math.cos(stap(h)), Math.sin(stap(h))]);
-  const P = m.punten.map(([x, y, z]) => {
-    let y1 = y * cr - z * sr, z1 = y * sr + z * cr;
-    const x2 = x * cy + z1 * sy, z2 = -x * sy + z1 * cy;
-    const y3 = y1 * cp - z2 * sp, z3 = y1 * sp + z2 * cp;
-    return [x2, y3, z3];
-  });
-  const klaar = [];
-  for (const [kl, idx] of m.vlakken) {
-    const [a, b, d] = idx.map((i) => P[i]);
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
-    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    const l = Math.hypot(...n) || 1;
-    // De normaal altijd naar de kijker; op diepte sorteren doet de rest.
-    const s = (n[2] < 0 ? -1 : 1) / l;
-    n = n.map((q) => q * s);
-    const licht = 0.42 + 0.75 * Math.max(0, -0.35 * n[0] * -1 - 0.7 * n[1] + 0.55 * n[2]);
-    klaar.push([idx.reduce((t, i) => t + P[i][2], 0) / idx.length, `rgb(${kl.map((q) => Math.min(255, Math.round(q * licht))).join(",")})`, idx]);
-  }
-  klaar.sort((p, q) => p[0] - q[0]);
-  for (const [, kl, idx] of klaar) {
-    c.fillStyle = c.strokeStyle = kl;
-    c.lineWidth = 0.5;
-    c.beginPath();
-    idx.forEach((i, k) => c[k ? "lineTo" : "moveTo"](P[i][0], P[i][1]));
-    c.closePath();
-    c.fill();
-    c.stroke();
-  }
-}
-
-// ---- tekeningen: neus naar rechts, midden op (0, 0)
+  return p;
+};
 const veeg = (c, kl, d) => {
   c.fillStyle = kl;
-  c.fill(new Path2D(d));
+  c.fill(pad(d));
 };
 const rond = (c, kl, x, y, r, r2 = r, h = 0) => {
   c.fillStyle = kl;
@@ -485,160 +939,473 @@ const streep = (c, kl, b, ...p) => {
   p.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](x, y));
   c.stroke();
 };
+// Een bolle vorm.
+const bolrond = (c, kl, x, y, r, r2 = r, h = 0) => {
+  const q = tinten(kl), g = c.createRadialGradient(x + LICHT.x * r * 0.52, y + LICHT.y * r2 * 0.52, Math.min(r, r2) * 0.06, x + LICHT.x * r * 0.12, y + LICHT.y * r2 * 0.12, Math.max(r, r2) * 1.14);
+  g.addColorStop(0, q.l);
+  g.addColorStop(0.36, q.b);
+  g.addColorStop(0.78, q.d);
+  g.addColorStop(1, q.z);
+  rond(c, g, x, y, r, r2, h);
+};
+// Een arm, been, kabel of tentakel: rond in de doorsnede.
+const buisje = (c, kl, b, ...p) => {
+  const q = tinten(kl);
+  for (const [k, dik, o] of [[q.d, b, 0], [q.b, b * 0.7, b * 0.11], [q.l, b * 0.24, b * 0.24]]) streep(c, k, dik, ...p.map(([x, y]) => [x + LICHT.x * o, y + LICHT.y * o]));
+};
+// Een plaat van een romp. metaal spiegelt sterker en heeft een donkere band.
+const romp = (c, kl, d, r = 14, x = 0, y = 0, metaal = true) => {
+  const q = tinten(kl), g = c.createLinearGradient(x + LICHT.x * r, y + LICHT.y * r, x - LICHT.x * r, y - LICHT.y * r);
+  for (const [o, k] of metaal ? [[0, q.l], [0.28, q.b], [0.58, q.d], [0.86, q.z], [1, q.d]] : [[0, q.l], [0.42, q.b], [1, q.d]]) g.addColorStop(o, k);
+  veeg(c, g, d);
+};
+// Een oog dat glimt; open: 0 dicht tot 1 open, kijk: waarheen.
+const oog = (c, x, y, r, iris, open = 1, kijk = [0.25, 0.05]) => {
+  if (open < 0.2) return streep(c, tinten(iris).z, r * 0.4, [x - r * 0.8, y], [x + r * 0.8, y]);
+  const g = c.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r * 1.05);
+  g.addColorStop(0, "#FFFFFF");
+  g.addColorStop(0.6, "#E2E9F2");
+  g.addColorStop(1, "#7F8CA6");
+  rond(c, g, x, y, r, r * open);
+  const ix = x + kijk[0] * r, iy = y + kijk[1] * r;
+  rond(c, tinten(iris).b, ix, iy, r * 0.58, r * 0.58 * open);
+  rond(c, "#05070F", ix, iy, r * 0.32, r * 0.36 * open);
+  rond(c, "rgba(255,255,255,.95)", x - r * 0.12, y - r * 0.32, r * 0.2);
+};
+// Een straal uit een motor: van wit via de kleur naar niets.
+const vlam = (c, x, y, l, b, kleur, hoek = 0) => {
+  c.save();
+  c.translate(x, y);
+  c.rotate(hoek);
+  lichtvlek(c, -l * 0.25, 0, l * 0.95, kleur, 0.6, b * 3);
+  const g = c.createLinearGradient(0, 0, -l, 0);
+  g.addColorStop(0, "rgba(255,255,255,.95)");
+  g.addColorStop(0.24, `rgba(${kleur},.8)`);
+  g.addColorStop(1, `rgba(${kleur},0)`);
+  c.fillStyle = g;
+  c.beginPath();
+  c.moveTo(0, -b);
+  c.quadraticCurveTo(-l * 0.5, -b * 0.8, -l, 0);
+  c.quadraticCurveTo(-l * 0.5, b * 0.8, 0, b);
+  c.fill();
+  lichtvlek(c, -0.5, 0, b * 2.4, "235,246,255", 0.9);
+  c.restore();
+};
+const lampje = (c, x, y, r, kleur, a = 1) => {
+  lichtvlek(c, x, y, r * 4.2, kleur, a * 0.8);
+  lichtvlek(c, x, y, r * 1.5, "255,255,255", a);
+};
+
+// ---- schepen van vlakken, echt in 3D gedraaid; elk vlak vangt het licht op zijn eigen manier
+function lichaam3d() {
+  const punten = [], vlakken = [];
+  return {
+    punten,
+    vlakken,
+    vlak(kleur, ...ps) {
+      const i = ps.map((p) => punten.push(p) - 1);
+      vlakken.push([kleur, i, 0]);
+    },
+    // Een vlak van een dichte vorm. `uit` wijst naar buiten; van achteren hoeft het dan niet getekend te worden.
+    wand(uit, kleur, ...ps) {
+      this.vlak(kleur, ...ps);
+      const [a, b, d] = ps, u = b.map((q, i) => q - a[i]), v = d.map((q, i) => q - a[i]);
+      vlakken.at(-1)[2] = Math.sign((u[1] * v[2] - u[2] * v[1]) * uit[0] + (u[2] * v[0] - u[0] * v[2]) * uit[1] + (u[0] * v[1] - u[1] * v[0]) * uit[2]);
+    },
+    // Een buis door doorsneden [x, straal, plat]; kleur(i, j) kiest de tint van ring i en vlak j.
+    buis(sneden, n, kleur) {
+      const ring = ([x, r, p = 1, y = 0]) => Array.from({ length: n }, (_, i) => [x, y + r * p * Math.cos((i / n) * TAU), r * Math.sin((i / n) * TAU)]), R = sneden.map(ring);
+      for (let i = 1; i < R.length; i++) for (let j = 0; j < n; j++) {
+        const h = ((j + 0.5) / n) * TAU;
+        this.wand([0, Math.cos(h), Math.sin(h)], kleur(i, j), R[i - 1][j], R[i][j], R[i][(j + 1) % n], R[i - 1][(j + 1) % n]);
+      }
+      return R;
+    },
+  };
+}
+const gloeiend = (r, g, b) => Object.assign([r, g, b], { gloed: `${r},${g},${b}` });
+
+// De Komeetjager: een druppelvormige romp in een ring met vier motoren.
+const KOMEETJAGER = (() => {
+  const m = lichaam3d(), wit = [226, 234, 246], teal = [40, 178, 180], donker = [52, 70, 94], oranje = [240, 122, 58], glas = Object.assign([34, 82, 132], { glas: 1 });
+  // De bovenkant (vlak 0 en zijn buren) is de kap van glas.
+  const boven = (j) => j >= 6 && j <= 9;
+  const R = m.buis([[20, 0.4], [17, 2.4], [12.5, 4.6], [6, 6.6], [-1, 7.2], [-7, 6.4], [-11, 4.6]], 16, (i, j) => (i > 2 && i < 5 && boven(j) ? glas : i === 1 ? oranje : i === 6 ? donker : i === 5 ? teal : (j === 3 || j === 12) && i > 1 ? teal : wit));
+  m.wand([-1, 0, 0], gloeiend(255, 176, 96), ...R.at(-1).slice().reverse());
+  // De hoepel, met op vier plekken een motor.
+  const n = 28, ring = (x, r) => Array.from({ length: n }, (_, i) => [x, r * Math.cos(((i + 0.5) / n) * TAU), r * Math.sin(((i + 0.5) / n) * TAU)]), bu = ring(-1, 17.4), bi = ring(-0.4, 14.8), au = ring(-7.4, 17.4), ai = ring(-7.4, 14.8);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, motor = i % 7 === 2 || i % 7 === 3, k = motor ? oranje : i % 7 < 2 ? wit : [176, 190, 212];
+    const uit = [0, bu[i][1] + bu[j][1], bu[i][2] + bu[j][2]];
+    m.wand([1, 0, 0], motor ? donker : wit, bi[i], bu[i], bu[j], bi[j]);
+    m.wand([-1, 0, 0], motor ? gloeiend(110, 214, 255) : donker, au[i], ai[i], ai[j], au[j]);
+    m.wand(uit, k, bu[i], au[i], au[j], bu[j]);
+    m.wand(uit.map((q) => -q), donker, ai[i], bi[i], bi[j], ai[j]);
+  }
+  // Vier spaken van romp naar hoepel.
+  for (let i = 0; i < 4; i++) {
+    const h = (i / 4) * TAU + Math.PI / 4, c = Math.cos(h), s = Math.sin(h), dc = Math.cos(h + 0.12), ds = Math.sin(h + 0.12);
+    m.vlak(teal, [0, c * 6, s * 6], [-1.4, c * 15, s * 15], [-6, dc * 15, ds * 15], [-7, dc * 6, ds * 6]);
+  }
+  return m;
+})();
+
+// De Nachtvlinder: een slanke romp met vier uitklapbare zonnezeilen. open gaat van 0 (dicht) tot 1.
+const _vlinders = {};
+function nachtvlinder(open) {
+  const o1 = Math.round(open * 20) / 20;
+  if (_vlinders[o1]) return _vlinders[o1];
+  const m = lichaam3d(), zilver = [206, 212, 230], paars = [98, 76, 164], diep = [52, 42, 96], raam = gloeiend(255, 222, 150);
+  const R = m.buis([[50, 0.4, 0.75], [42, 3, 0.75], [30, 5.8, 0.75], [14, 8.8, 0.75], [-4, 9.4, 0.75], [-18, 8.6, 0.75], [-30, 6, 0.75], [-37, 4.4, 0.75]], 14, (i, j) => (i === 1 ? zilver : i === 7 ? [150, 158, 186] : j % 7 === 0 ? zilver : i % 2 ? paars : i === 6 ? diep : [112, 90, 182]));
+  m.wand([-1, 0, 0], gloeiend(120, 210, 255), ...R.at(-1).slice().reverse());
+  // Verlichte raampjes op de flanken.
+  for (const z of [-1, 1]) for (const [rij, y] of [[0, -1.6], [1, 1.4]]) for (let i = 0; i < 6; i++) {
+    const x = 20 - i * 6 - rij * 3, q = z * (9.3 - Math.abs(x - 2) * 0.03);
+    m.vlak(raam, [x, y - 0.7, q], [x + 2.6, y - 0.7, q], [x + 2.6, y + 0.7, q], [x, y + 0.7, q]);
+  }
+  // Zeilen: ingeklapt liggen ze langs de romp naar achteren, open staan ze als vleugels.
+  const o = 0.25 + o1 * 0.95;
+  for (const op of [-1, 1]) for (const z of [-1, 1]) {
+    const punt = (x, l) => [x - l * (1 - o1) * 0.7, op * l * Math.sin(o) * 0.95, z * (6 + l * Math.cos(o) * 0.8)], [a, b] = op < 0 ? [6, -10] : [-12, -26], l = op < 0 ? 44 : 32;
+    for (let i = 0; i < 4; i++) {
+      const f = i / 4, g = (i + 1) / 4, x = (q, h) => tussen(a, b, q) - h * (4 + q * 6), v = (q) => l * (1 - Math.abs(q - 0.12) * 0.42);
+      const kl = i % 2 ? [188, 160, 236] : [136, 98, 210];
+      m.vlak(Object.assign(kl, { zeil: 1 }), punt(x(f, 0), 0), punt(x(f, 1), v(f)), punt(x(g, 1), v(g)), punt(x(g, 0), 0));
+    }
+    m.vlak(zilver, punt(a + 1, 0), punt(a - 3, l), punt(a - 4.6, l), punt(a - 1.4, 0));
+  }
+  return (_vlinders[o1] = m);
+}
+
+function teken3d(c, m, rol, stamp, gier) {
+  const [cr, sr, cp, sp, cy, sy] = [rol, stamp, gier].flatMap((h) => [Math.cos(h), Math.sin(h)]);
+  const P = m.punten.map(([x, y, z]) => {
+    const y1 = y * cr - z * sr, z1 = y * sr + z * cr, x2 = x * cy + z1 * sy, z2 = -x * sy + z1 * cy;
+    return [x2, y1 * cp - z2 * sp, y1 * sp + z2 * cp];
+  });
+  const L = Math.hypot(LICHT.x, LICHT.y, 0.7), lx = LICHT.x / L, ly = LICHT.y / L, lz = 0.7 / L, H = Math.hypot(lx, ly, lz + 1), klaar = [];
+  for (const [kl, idx, uit] of m.vlakken) {
+    const [a, b, d] = idx.map((i) => P[i]), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    if (uit && n[2] * uit <= 0) continue;
+    // De normaal altijd naar de kijker; op diepte sorteren doet de rest.
+    const s = (n[2] < 0 ? -1 : 1) / (Math.hypot(...n) || 1);
+    n = n.map((q) => q * s);
+    const val = Math.max(0, n[0] * lx + n[1] * ly + n[2] * lz), glans = Math.max(0, (n[0] * lx + n[1] * ly + n[2] * (lz + 1)) / H) ** (kl.glas ? 14 : 26) * (kl.glas ? 1.1 : 0.75), rand = (1 - n[2]) ** 3 * 0.16;
+    const licht = kl.zeil ? 0.3 + val * 0.6 : 0.1 + val * 1.05;
+    klaar.push([idx.reduce((t, i) => t + P[i][2], 0) / idx.length, kl.gloed ? `rgb(${kl.map((q) => Math.min(255, q + 40)).join()})` : `rgb(${kl.map((q, i) => Math.min(255, Math.round(q * licht + 255 * glans + [60, 84, 140][i] * rand))).join()})`, idx, kl.gloed && n[2] > 0.02 ? kl.gloed : null]);
+  }
+  klaar.sort((p, q) => p[0] - q[0]);
+  c.lineWidth = 0.35;
+  c.lineJoin = "round";
+  for (const [, kl, idx] of klaar) {
+    c.fillStyle = c.strokeStyle = kl;
+    c.beginPath();
+    idx.forEach((i, k) => c[k ? "lineTo" : "moveTo"](P[i][0], P[i][1]));
+    c.closePath();
+    c.fill();
+    c.stroke();
+  }
+  const lampen = klaar.filter((q) => q[3]).map(([, , idx, g]) => [idx.reduce((t, i) => t + P[i][0], 0) / idx.length, idx.reduce((t, i) => t + P[i][1], 0) / idx.length, g, idx.length]);
+  if (lampen.length) straks(c, (c) => lampen.forEach(([x, y, g, n]) => lichtvlek(c, x, y, n > 4 ? 13 : 4.6, g, n > 4 ? 0.9 : 0.6)));
+}
+
+// ---- tekeningen: neus naar rechts, midden op (0, 0). FIGUURMAAT: hoe ver iets hooguit uitsteekt, gloed inbegrepen.
+const FIGUURMAAT = { satelliet: 34, shuttle: 74, ufo: 44, astronaut: 48, scooter: 50, inktvis: 40, wacht: 56, alien: 42, pakje: 17, vlag: 30, steen: 8, bloem: 14, laars: 15, hart: 18, sterretje: 22, stoel: 28, kanon: 30, wittevlag: 30, robot: 42 };
+const alienkop = (c, x, y, kop, ogen) => {
+  // Drie ogen op steeltjes. ogen: [dx, dy, r] per oog.
+  for (const [dx, dy, r, open, iris, kijk] of ogen) {
+    buisje(c, kop, 1.9, [x + dx * 0.78, y - 4], [x + dx * 0.95, y + dy * 0.6], [x + dx, y + dy]);
+    bolrond(c, kop, x + dx, y + dy, r + 0.75);
+    oog(c, x + dx, y + dy, r, iris, open, kijk);
+  }
+};
 const TEKEN = {
   satelliet(c, t) {
-    for (const x of [-25, 9]) {
-      c.fillStyle = "#2F6FD0";
-      c.fillRect(x, -5, 16, 10);
-      streep(c, "#9CC4F5", 0.8, [x, -5], [x + 16, -5], [x + 16, 5], [x, 5], [x, -5]);
-      streep(c, "#9CC4F5", 0.6, [x + 5.3, -5], [x + 5.3, 5]);
-      streep(c, "#9CC4F5", 0.6, [x + 10.6, -5], [x + 10.6, 5]);
+    for (const k of [-1, 1]) {
+      c.save();
+      c.translate(k * 17.4, 0);
+      romp(c, "#23479E", "M-8.4 -5.6 L8.4 -5.6 L8.4 5.6 L-8.4 5.6Z", 9);
+      // Een veeg zonlicht die langzaam over de cellen trekt.
+      const v = ((t * 0.22 + (k > 0 ? 0.3 : 0)) % 1.6) * 26 - 16, g = c.createLinearGradient(v - 5, -4, v + 5, 4);
+      g.addColorStop(0, "rgba(200,226,255,0)");
+      g.addColorStop(0.5, "rgba(214,234,255,.6)");
+      g.addColorStop(1, "rgba(200,226,255,0)");
+      veeg(c, g, "M-8.4 -5.6 L8.4 -5.6 L8.4 5.6 L-8.4 5.6Z");
+      c.strokeStyle = "rgba(168,198,246,.55)";
+      c.lineWidth = 0.32;
+      c.beginPath();
+      for (let i = 1; i < 6; i++) c.moveTo(-8.4 + i * 2.8, -5.6), c.lineTo(-8.4 + i * 2.8, 5.6);
+      for (const y of [-1.9, 1.9]) c.moveTo(-8.4, y), c.lineTo(8.4, y);
+      c.stroke();
+      c.strokeStyle = "#C6D3EE";
+      c.lineWidth = 0.7;
+      c.stroke(pad("M-8.4 -5.6 L8.4 -5.6 L8.4 5.6 L-8.4 5.6Z"));
+      c.restore();
     }
-    streep(c, "#CFE3FF", 1.2, [-9, 0], [9, 0]);
-    c.fillStyle = "#DCEBFF";
-    c.fillRect(-5, -7, 10, 14);
-    streep(c, "#DCEBFF", 1, [0, -7], [0, -12]);
-    rond(c, t % 1.2 < 0.5 ? "#FF6B6B" : "#5A2A35", 0, -13, 1.8);
+    buisje(c, "#AEBAD4", 1.7, [-9, 0], [9, 0]);
+    // Het lijf in kreukelig goudfolie.
+    romp(c, "#D79B38", "M-5.4 -7.4 L5.4 -7.4 L5.4 7.4 L-5.4 7.4Z", 9);
+    for (const [k, ...p] of [["rgba(255,244,206,.7)", [-5, -4], [-2, -5.4], [1, -3.2], [5, -4.8]], ["rgba(88,44,6,.5)", [-5, -1], [-1.6, 0.6], [2, -0.8], [5, 0.8]], ["rgba(255,236,186,.5)", [-5, 3.4], [-1, 2.4], [2.4, 4.2], [5, 3]], ["rgba(70,34,4,.45)", [-3, -7], [-2, -2], [-3.4, 2], [-2, 7]]]) streep(c, k, 0.4, ...p);
+    // De schotel, en de antenne met zijn lampje.
+    buisje(c, "#8E9AB6", 1, [0, 7], [2, 10]);
+    bolrond(c, "#D5DDEE", 3.2, 10.8, 4.6, 2.2, 0.5);
+    rond(c, "rgba(20,28,56,.5)", 3.5, 10.9, 3, 1.1, 0.5);
+    buisje(c, "#DCE5F6", 0.9, [0, -7.4], [0, -12.4]);
+    straks(c, (c) => t % 1.2 < 0.5 && lampje(c, 0, -13, 1.6, "255,80,80"));
   },
   shuttle(c, t) {
-    const v = 7 + 3 * Math.sin(t * 40);
-    veeg(c, "rgba(255,150,60,.75)", `M-31 -5 L${-34 - v} -1 L-31 4Z`);
-    veeg(c, "#FFE9B0", `M-31 -3 L${-32 - v / 2} -1 L-31 2Z`);
-    // Staartvin bovenop, laadruim, neus, zwarte buik en vleugel opzij.
-    veeg(c, "#E3E8F1", "M-30 -7 L-37 -25 L-28 -25 L-13 -7Z");
-    veeg(c, "#2A3350", "M-37 -25 L-28 -25 L-26.4 -23 L-36.2 -23Z");
-    veeg(c, "#F5F7FB", "M-32 -8 Q-31 -9 -28 -9 L14 -9 Q26 -8.5 34 -1 Q36 2 32 4 L-31 5Z");
-    veeg(c, "#C9D0DE", "M-30 -9 L-20 -9 L-24 -4 L-32 -4Z");
-    veeg(c, "#20273D", "M-32 3 L33 1.5 Q35 4 29 6 L-28 7Z");
-    veeg(c, "#20273D", "M36 1.5 Q35 -1.5 31 -3.4 Q30 0 32 4Z");
-    veeg(c, "#D5DBE7", "M6 0 L-10 0 L-29 5 L-33 11 L-14 10Z");
-    veeg(c, "#20273D", "M-29 5 L-33 11 L-14 10 L-15 8.8 L-30 9Z");
-    veeg(c, "#26324F", "M20 -7 L26 -4.6 L24 -3 L18.6 -4.8Z");
-    streep(c, "#B9C2D3", 0.7, [-17, -6.5], [14, -6.5]);
-    for (const x of [-6, 0, 6]) rond(c, "#26324F", x, -3.6, 0.9);
+    c.save();
+    c.scale(0.76, 0.76);
+    const q = tinten("#C9D5E8"), hul = (y0, y1, ...k) => {
+      const g = c.createLinearGradient(0, y0, 0, y1);
+      k.forEach(([o, kl]) => g.addColorStop(o, kl));
+      return g;
+    };
+    // Staartvin, romp, cockpit, oranje bies en de vleugel aan onze kant.
+    veeg(c, hul(-26, -6, [0, "#A9B8D2"], [0.6, "#4C5A7C"], [1, "#222B45"]), "M-32 -7 L-46 -26 L-36 -26 L-10 -8Z");
+    veeg(c, "#E0693A", "M-43 -22 L-46 -26 L-36 -26 L-32 -22Z");
+    veeg(c, hul(-12, 13, [0, "#F7FAFF"], [0.22, "#CBD6E8"], [0.5, "#74839F"], [0.78, "#2B3551"], [1, "#0F1426"]), "M-42 -7 C-25 -12 5 -12 20 -8 C36 -4 47 0 50 3 C36 8 10 11 -20 11 L-42 8Z");
+    veeg(c, hul(-14, -2, [0, "#D2F3FF"], [0.3, "#4AA6DC"], [0.7, "#123B66"], [1, "#071529"]), "M4 -10 C12 -16 25 -12 32 -4.5 C22 -3 10 -4 4 -10Z");
+    c.strokeStyle = "rgba(255,255,255,.85)";
+    c.lineWidth = 0.8;
+    c.stroke(pad("M9 -11.4 Q17 -13.2 25 -8.4"));
+    c.strokeStyle = "rgba(12,18,38,.45)";
+    c.lineWidth = 0.5;
+    c.stroke(pad("M-32 -10.4 Q-29 0 -32 10 M-22 -10.6 Q-19 0 -22 10.6 M-10 -10.8 Q-7 0 -10 10.8 M2 -10.6 Q5 0 2 10 M-40 4.6 Q0 6.4 40 4.4"));
+    veeg(c, hul(-4, 2, [0, "#FF9A62"], [1, "#B8431E"]), "M-37 -3.2 L27 -1.2 L23 1.2 L-37 .2Z");
+    veeg(c, hul(3, 24, [0, "#E6EDF8"], [0.35, "#8C9AB6"], [1, "#202944"]), "M8 4 L-24 21 L-39 22.5 L-26 5Z");
+    streep(c, "rgba(255,255,255,.4)", 0.5, [8, 4], [-24, 21]);
+    veeg(c, hul(-6, 9, [0, "#6D7B98"], [0.5, "#28314A"], [1, "#0B1020"]), "M-46.5 -6 L-39 -6 L-39 8 L-46.5 8Z");
+    c.strokeStyle = q.l;
+    c.lineWidth = 0.6;
+    c.stroke(pad("M-42 -7.4 C-25 -12.4 5 -12.4 20 -8.4 C36 -4.4 47 -.4 50 2.8"));
+    c.restore();
+    straks(c, (c) => {
+      const f = 1 + 0.1 * Math.sin(t * 47) + 0.07 * Math.sin(t * 83);
+      vlam(c, -35, 0.7, 36 * f, 4.2, "80,150,255");
+      if (t % 1.3 < 0.16) lampje(c, -29.6, 16.8, 1.6, "255,80,70");
+    });
   },
   ufo(c, t, a = {}) {
-    if (a.straal) {
-      const g = c.createLinearGradient(0, 6, 0, a.straal);
-      g.addColorStop(0, "rgba(170,255,200,.45)");
-      g.addColorStop(1, "rgba(170,255,200,0)");
-      veeg(c, g, `M-8 5 L8 5 L26 ${a.straal} L-26 ${a.straal}Z`);
-    }
     // Wie zit erin: de alien, de astronaut of allebei.
-    const wie = a.wie || "alien", opzij = wie === "beide" ? 4 : 0;
+    const wie = a.wie || "alien", opzij = wie === "beide" ? 4.2 : 0;
+    const g = c.createLinearGradient(0, -14, 0, 0);
+    g.addColorStop(0, "rgba(60,130,160,.35)");
+    g.addColorStop(1, "rgba(16,48,74,.8)");
+    c.fillStyle = g;
+    c.beginPath();
+    c.ellipse(0, -2.6, 9.8, 10.4, 0, Math.PI, TAU);
+    c.fill();
     if (wie !== "astronaut") {
-      rond(c, "#5FBF7A", -opzij, -7, 4, 5);
-      rond(c, "#10202A", -1.6 - opzij, -8, 1, 1.5);
-      rond(c, "#10202A", 1.8 - opzij, -8, 1, 1.5);
+      bolrond(c, "#57B874", -opzij, -5.4, 3.7, 4.6);
+      for (const k of [-1, 1]) rond(c, "#04080E", -opzij + k * 1.45, -6.4, 1, 1.55, k * 0.2), rond(c, "#fff", -opzij + k * 1.45 - 0.3, -7, 0.32);
     }
     if (wie !== "alien") {
-      if (a.zwaai) streep(c, "#F2F5FA", 1.8, [opzij + 3, -5], [opzij + 5 + Math.sin(t * 9), -11]);
-      rond(c, "#F2F5FA", opzij, -8, 4.2, 4.4);
-      rond(c, "#22315A", opzij + 1, -8, 2.9, 2.6);
+      if (a.zwaai) buisje(c, "#E9EDF5", 2, [opzij + 3, -4], [opzij + 5 + Math.sin(t * 9) * 1.4, -10.6]);
+      bolrond(c, "#E9EDF5", opzij, -6, 4, 4.2);
+      rond(c, "#C88A2C", opzij + 0.8, -6, 2.8, 2.5);
+      rond(c, "rgba(255,246,214,.9)", opzij, -7.1, 0.9, 0.6);
     }
-    rond(c, "rgba(170,230,255,.4)", 0, -6, 10, 9);
-    rond(c, "#8C98B2", 0, 2, 25, 7);
-    rond(c, "#C9D2E3", 0, 0, 25, 5.4);
-    ["#FFD27A", "#7FE0C4", "#FF8AC8", "#8FD3FF"].forEach((k, i) => rond(c, Math.floor(t * 5) % 4 === i ? "#fff" : k, -16 + i * 10.6, 3.4 - Math.abs(i - 1.5) * 0.7, 1.7));
+    // De koepel van glas, met een spiegeling.
+    const k = c.createRadialGradient(-4, -9, 1, 0, -4, 11);
+    k.addColorStop(0, "rgba(236,252,255,.5)");
+    k.addColorStop(0.35, "rgba(160,226,255,.12)");
+    k.addColorStop(0.85, "rgba(120,200,240,.2)");
+    k.addColorStop(1, "rgba(210,244,255,.65)");
+    c.fillStyle = k;
+    c.beginPath();
+    c.ellipse(0, -2.6, 9.8, 10.4, 0, Math.PI, TAU);
+    c.fill();
+    c.strokeStyle = "rgba(255,255,255,.85)";
+    c.lineWidth = 0.7;
+    c.beginPath();
+    c.arc(-0.6, -3.4, 8, Math.PI * 1.1, Math.PI * 1.42);
+    c.stroke();
+    // De schotel.
+    const s = c.createLinearGradient(0, -5, 0, 9);
+    for (const [o, kl] of [[0, "#F2F7FD"], [0.3, "#A3B1C8"], [0.52, "#4B5878"], [0.8, "#1A2238"], [1, "#0A0F1E"]]) s.addColorStop(o, kl);
+    veeg(c, s, "M-25.4 2 C-14 -5.2 14 -5.2 25.4 2 C14 9 -14 9 -25.4 2Z");
+    c.strokeStyle = "rgba(240,250,255,.75)";
+    c.lineWidth = 0.5;
+    c.stroke(pad("M-24.8 1.8 C-14 -4.8 14 -4.8 24.8 1.8"));
+    c.strokeStyle = "rgba(8,14,30,.4)";
+    c.lineWidth = 0.4;
+    c.stroke(pad("M-9 -3 L-16.4 1.8 M-4.4 -3.3 L-8 1.9 M0 -3.4 L0 2 M4.4 -3.3 L8 1.9 M9 -3 L16.4 1.8"));
+    straks(c, (c) => {
+      lichtvlek(c, 0, 9.4, 30, "80,255,190", 0.42 + 0.08 * Math.sin(t * 5), 17);
+      for (let i = 0; i < 7; i++) lichtvlek(c, -18.4 + i * 6.1, 3.8 - Math.abs(i - 3) * 0.5, 4.6, "120,255,205", 0.25 + 0.75 * Math.max(0, Math.sin(t * 6 - i * 0.9)) ** 2);
+      if (!a.straal) return;
+      const b = c.createLinearGradient(0, 6, 0, a.straal);
+      b.addColorStop(0, "rgba(170,255,214,.42)");
+      b.addColorStop(1, "rgba(120,255,200,0)");
+      c.fillStyle = b;
+      for (const q of [1, 0.72, 0.4]) {
+        c.beginPath();
+        c.moveTo(-8 * q, 6);
+        c.lineTo(8 * q, 6);
+        c.lineTo(27 * q, a.straal);
+        c.lineTo(-27 * q, a.straal);
+        c.fill();
+      }
+      for (let i = 0; i < 4; i++) {
+        const f = (t * 0.6 + i / 4) % 1, y = tussen(a.straal, 8, f), r = tussen(24, 7, f);
+        c.strokeStyle = `rgba(190,255,226,${0.45 * Math.sin(f * Math.PI)})`;
+        c.lineWidth = 0.8;
+        c.beginPath();
+        c.ellipse(0, y, r, r * 0.2, 0, 0, TAU);
+        c.stroke();
+      }
+    });
   },
   astronaut(c, t, a = {}) {
-    const kabel = a.kabel ?? 30;
-    if (kabel) {
-      c.strokeStyle = "#FFB25C";
-      c.lineWidth = 1.3;
-      c.beginPath();
-      c.moveTo(-6, 3);
-      for (let i = 1; i <= 10; i++) c.lineTo(-6 - (i / 10) * kabel, 3 + Math.sin(i * 0.9 - t * 3) * i * 0.8);
-      c.stroke();
-    }
+    const kabel = a.kabel ?? 30, wit = "#E6EBF4";
+    if (kabel) buisje(c, "#E08A34", 1.5, ...Array.from({ length: 13 }, (_, i) => [-7 - (i / 12) * kabel, 3 + Math.sin(i * 0.75 - t * 3) * i * 0.62]));
     // zwaai en nood lopen van 0 tot 1, zodat de armen meebewegen in plaats van te verspringen.
     const zw = +(a.zwaai || 0), nd = +(a.nood || 0), z = tussen(Math.sin(t * 1.3) * 2, Math.sin(t * 9) * 5, zw);
-    streep(c, "#D8DEEA", 5, [-2, 8], [-5, 15 + Math.sin(t) * 1.5]);
-    streep(c, "#D8DEEA", 5, [3, 8], [6, 15 - Math.sin(t) * 1.5]);
-    c.fillStyle = "#A9B4C8";
-    c.fillRect(-9.5, -5, 7, 13);
-    rond(c, "#F2F5FA", 0, 2, 7, 8.5);
-    streep(c, "#F2F5FA", 4.4, [-5, -1], [-11 + z * 0.4 * nd, tussen(5, -10, nd)]);
-    streep(c, "#F2F5FA", 4.4, [5, -1], [tussen(12, 11 + z * 0.4, zw), tussen(3 + z, -10, zw)]);
-    c.fillStyle = "#E0574F";
-    c.fillRect(-2.5, 1, 6, 3.4);
-    rond(c, "#F2F5FA", 1, -10, 7.4);
-    rond(c, "#22315A", 3, -10, 5, 4.6);
-    rond(c, "rgba(255,255,255,.8)", 5, -12, 1.4, 1);
-    if (nd > 0.5) {
-      if (t % 0.6 < 0.3) rond(c, "rgba(255,70,80,.35)", -1, -18, 6);
-      rond(c, t % 0.6 < 0.3 ? "#FF4B5A" : "#6E2A35", -1, -18, 2);
-    }
+    const been = (x, x2, y) => {
+      buisje(c, wit, 5.2, [x, 7], [(x + x2) / 2 - 0.6, (7 + y) / 2], [x2, y]);
+      bolrond(c, "#8F9BB4", x2 + 0.9, y + 1.8, 3.4, 2.2);
+      streep(c, "#6E7A96", 0.7, [x2 - 2.3, y - 1.4], [x2 + 2.4, y - 1.1]);
+    };
+    been(-2, -5, 13.6 + Math.sin(t) * 1.5);
+    been(3, 6, 13.6 - Math.sin(t) * 1.5);
+    romp(c, "#7F8BA6", "M-10 -5.6 Q-10 -7.4 -8.2 -7.4 L-3 -7.4 L-3 9 L-8.2 9 Q-10 9 -10 7.2Z", 9, -6, 1);
+    streep(c, "rgba(20,26,50,.55)", 0.6, [-9.4, -1], [-3.4, -1]);
+    const arm = (P) => {
+      buisje(c, wit, 4.6, ...P);
+      bolrond(c, "#5B6886", ...P.at(-1), 2.5);
+    };
+    const la = [-11 + z * 0.4 * nd, tussen(5, -10, nd)], ra = [tussen(12, 11 + z * 0.4, zw), tussen(3 + z, -10, zw)];
+    arm([[-5, -1], [-8.6, tussen(3, -3, nd)], la]);
+    bolrond(c, wit, 0, 2, 7.2, 8.8);
+    for (const y of [-1.6, 6.6]) streep(c, "rgba(90,104,138,.45)", 0.5, [-5.6, y], [0, y + 1], [5.8, y]);
+    romp(c, "#C0453C", "M-2.8 .8 L3.8 .8 L3.8 4.8 L-2.8 4.8Z", 4, 0.5, 2.8);
+    for (const [x, k] of [[-1.4, "#FFE2A0"], [0.6, "#BFF3D4"], [2.6, "#DDE8FF"]]) rond(c, k, x, 2.8, 0.55);
+    arm([[5, -1], [tussen(9, 9.6, zw), tussen(2.4 + z * 0.4, -3.4, zw)], ra]);
+    // De helm: wit, met een goudkleurig vizier waar de hemel in spiegelt.
+    streep(c, "#8F9BB4", 2, [-4, -4], [1, -3], [6, -4]);
+    bolrond(c, wit, 1, -10, 7.7);
+    const v = c.createRadialGradient(3 + LICHT.x * 2.6, -10 + LICHT.y * 2.6, 0.4, 3, -10, 6);
+    for (const [o, k] of [[0, "#FFF6D2"], [0.24, "#F0B548"], [0.6, "#8A4A18"], [1, "#1C1030"]]) v.addColorStop(o, k);
+    rond(c, v, 3, -10, 5.3, 4.9);
+    c.strokeStyle = "rgba(255,255,255,.75)";
+    c.lineWidth = 0.7;
+    c.beginPath();
+    c.arc(3, -10, 4, Math.PI * 1.12, Math.PI * 1.5);
+    c.stroke();
+    rond(c, "rgba(120,190,255,.55)", 5.2, -8, 1.1, 0.8);
+    straks(c, (c) => {
+      lampje(c, -8.6, -5.6, 0.7, "120,255,170", 0.5 + 0.5 * Math.sin(t * 3));
+      if (nd > 0.5 && t % 0.6 < 0.3) lampje(c, -1, -18.4, 2, "255,60,70", nd);
+    });
   },
   scooter(c, t, a = {}) {
     // boos: 0 = vriendelijk groen, 1 = vijandig rood, ertussenin verkleurt hij.
-    const b = a.boos || 0, meng = (p, q) => `rgb(${p.map((x, i) => Math.round(tussen(x, q[i], b))).join(",")})`;
-    const lijf = meng([88, 179, 104], [196, 44, 58]), kop = meng([108, 203, 124], [232, 70, 82]), wagen = meng([230, 103, 168], [74, 62, 92]);
-    for (let i = 0; i < 3; i++) rond(c, `rgba(150,255,170,${0.5 - i * 0.15})`, -21 - i * 6 - ((t * 20) % 6), 8, 2.6 - i * 0.6);
-    veeg(c, wagen, "M-18 5 Q-14 0 -4 3 L10 3 Q14 -2 17 -4 L19 -2 Q16 8 10 11 L-14 11Z");
-    streep(c, "#7A3D66", 1.8, [15, -2], [11, -9]);
-    rond(c, "#C7D4EA", -11, 13, 4, 2.4);
-    rond(c, "#C7D4EA", 9, 13, 4, 2.4);
-    rond(c, lijf, -3, -3, 5.5, 7);
-    streep(c, lijf, 2.6, [0, -5], a.zwaai ? [6, -15 + Math.sin(t * 9) * 3] : [10, -8]);
-    rond(c, kop, -2, -14, 8.5, 6.5);
-    for (const [i, x] of [-6.5, -1.5, 3.5].entries()) {
-      streep(c, kop, 1.4, [x, -18], [x * 1.25, -23 - (i === 1 ? 2 : 0)]);
-      rond(c, "#fff", x * 1.25, -24 - (i === 1 ? 2 : 0), 2.5);
-      if (t % 3.1 > 0.14) rond(c, "#10202A", x * 1.25 + 0.8, -24 - (i === 1 ? 2 : 0), 1.1);
-    }
+    const b = a.boos || 0, meng = (p, q) => `rgb(${mengrgb(p, q, b).join()})`;
+    const lijf = meng([70, 158, 92], [176, 34, 50]), kop = meng([98, 190, 116], [212, 56, 66]), wagen = meng([206, 78, 146], [64, 56, 84]), iris = meng([36, 120, 70], [150, 16, 30]);
+    // Een zwevende scooter met twee kussens van licht.
+    bolrond(c, "#7E8BA8", -11, 12, 5.4, 2.6);
+    bolrond(c, "#7E8BA8", 9, 12, 5.4, 2.6);
+    romp(c, wagen, "M-19 4 Q-15 -1 -5 2.4 L9 2.6 Q13.6 -2 16.4 -5.4 Q18.4 -6.4 19.4 -4 Q17 8.4 10.6 11.6 L-14 11.6 Q-20 10 -19 4Z", 12, 0, 4);
+    c.strokeStyle = "rgba(255,255,255,.55)";
+    c.lineWidth = 0.6;
+    c.stroke(pad("M-18.4 4 Q-14.6 -.4 -5 3 L9.2 3.2 Q14 -1.4 16.8 -4.8"));
+    romp(c, "#2A2440", "M-14 1.6 Q-8 -1.4 -1 2.2 L-2 4 L-13 4Z", 5, -7, 2, false);
+    buisje(c, "#B8C3DC", 1.7, [15, -3], [11.4, -9.6], [8.8, -9.4]);
+    bolrond(c, lijf, -3, -3, 5.6, 7.2);
+    rond(c, tinten(lijf).d, -4.6, -1.4, 1.1, 0.8), rond(c, tinten(lijf).d, -1.8, 0.8, 0.8, 0.6);
+    const hand = a.zwaai ? [6, -15 + Math.sin(t * 9) * 3] : [9.6, -8.6];
+    buisje(c, lijf, 2.8, [0, -5], a.zwaai ? [4.4, -8.4] : [5, -4.6], hand);
+    bolrond(c, kop, ...hand, 1.9);
+    alienkop(c, -2, -14, kop, [-6.4, 0, 6.4].map((x, i) => [x, i === 1 ? -12.6 : -10.2, 2.7, t % 3.1 > 0.14 ? 1 : 0, iris]));
+    bolrond(c, kop, -2, -14, 8.7, 6.7);
+    rond(c, tinten(kop).d, -7.4, -13, 1, 0.7);
+    rond(c, tinten(kop).d, 3.8, -11.4, 0.8, 0.6);
+    const mond = tinten(kop).z;
     if (b > 0.5) {
       // Boze wenkbrauwen, en een grijns als hij lacht.
-      streep(c, "#4A0F18", 1.6, [-7, -17.5], [-2.6, -15.4]);
-      streep(c, "#4A0F18", 1.6, [4, -17.5], [-0.4, -15.4]);
-      if (a.lacht) veeg(c, "#4A0F18", "M-5.5 -13 L3 -13 Q-1 -7.6 -5.5 -13Z");
-      else streep(c, "#4A0F18", 1.2, [-5, -10.6], [-1.5, -12], [2.5, -10.6]);
-    } else streep(c, "#24603A", 1.2, [-5.5, -12.4], [-3, -10.8], [0, -10.8], [2.8, -12.4]);
+      streep(c, mond, 1.5, [-7, -17.7], [-2.6, -15.5]);
+      streep(c, mond, 1.5, [3.4, -17.7], [-1, -15.5]);
+      if (a.lacht) {
+        veeg(c, "#2A060E", "M-5.8 -13.2 L2.6 -13.2 Q-1.4 -7.4 -5.8 -13.2Z");
+        veeg(c, "#F4EFE4", "M-5 -13 L-4 -11.6 L-3 -13 L-2 -11.4 L-1 -13 L0 -11.6 L1 -13 L1.8 -12.2 L2.2 -13Z");
+      } else streep(c, mond, 1.1, [-5, -10.6], [-1.5, -12], [2, -10.6]);
+    } else streep(c, mond, 1.1, [-5.5, -12.4], [-3.2, -10.7], [-0.6, -10.7], [1.8, -12.4]);
+    straks(c, (c) => {
+      const kl = b > 0.5 ? "255,110,90" : "120,255,190";
+      for (const x of [-11, 9]) lichtvlek(c, x, 15, 9, kl, 0.7 + 0.15 * Math.sin(t * 21 + x), 5);
+      for (let i = 0; i < 4; i++) {
+        const f = (t * 1.6 + i / 4) % 1;
+        lichtvlek(c, -21 - f * 20, 8 + Math.sin(i * 3 + t) * 1.4, 3 + f * 4, kl, 0.55 * (1 - f));
+      }
+      lampje(c, 18.6, -3.6, 1.1, "255,240,206", 0.8);
+    });
   },
   inktvis(c, t) {
-    for (let i = 0; i < 5; i++) {
-      const x = -8 + i * 4;
-      streep(c, "#8A5BD6", 2.6, [x, 5], [x + Math.sin(t * 4 + i) * 2, 10], [x + Math.sin(t * 4 + i + 1) * 3.4, 15]);
+    const huid = "#9365DC";
+    for (let i = 0; i < 6; i++) {
+      const x = -9 + i * 3.6, P = Array.from({ length: 6 }, (_, j) => [x + Math.sin(t * 4 + i + j * 0.7) * j * 0.72 + (i - 2.5) * j * 0.18, 4 + j * 2.5]);
+      buisje(c, "#7E4FC8", 3, ...P);
+      for (const j of [1, 2, 3]) rond(c, "rgba(236,206,255,.55)", P[j][0] + 0.6, P[j][1], 0.5);
     }
-    rond(c, "#A578EE", 0, -2, 10, 10);
-    rond(c, "#fff", -3, -3, 3, 3.6);
-    rond(c, "#fff", 4, -3, 3, 3.6);
-    rond(c, "#2B1450", -2, -2.6, 1.5);
-    rond(c, "#2B1450", 5, -2.6, 1.5);
-    streep(c, "#2B1450", 1.1, [-1.6, 2.4], [0.2, 4], [2, 4], [3.6, 2.4]);
-    rond(c, "rgba(160,225,255,.16)", 0, 2, 20, 20);
-    c.strokeStyle = "rgba(190,235,255,.75)";
-    c.lineWidth = 1.2;
-    c.beginPath();
-    c.arc(0, 2, 20, 0, 7);
-    c.stroke();
-    streep(c, "rgba(255,255,255,.7)", 2, [-13, -8], [-10, -12], [-6, -14.5]);
-    c.fillStyle = "#6B7A9C";
-    c.fillRect(-7, 21, 14, 4);
-    for (const x of [-4, 4]) rond(c, `rgba(140,220,255,${0.4 + 0.4 * Math.sin(t * 25 + x)})`, x, 28, 1.8, 3);
+    bolrond(c, huid, 0, -3, 10.2, 10.6);
+    for (const [x, y, r] of [[-5.6, -9, 1.5], [3.6, -10.4, 1.1], [7, -5.6, 0.9]]) rond(c, "rgba(84,44,160,.5)", x, y, r, r * 0.8);
+    oog(c, -3.2, -2.6, 3.3, "#3A1C78", t % 4.3 > 0.14 ? 1 : 0);
+    oog(c, 4.2, -2.6, 3.3, "#3A1C78", t % 4.3 > 0.14 ? 1 : 0);
+    streep(c, "#2B1450", 1, [-1.4, 2.8], [0.4, 4.2], [2, 4.2], [3.4, 2.8]);
+    // Een duikhelm om hem heen: glas dat aan de rand het licht vangt.
+    const g = c.createRadialGradient(LICHT.x * 7, 2 + LICHT.y * 7, 2, 0, 2, 20.4);
+    g.addColorStop(0, "rgba(255,255,255,.28)");
+    g.addColorStop(0.3, "rgba(180,226,255,.06)");
+    g.addColorStop(0.82, "rgba(140,204,255,.1)");
+    g.addColorStop(1, "rgba(206,240,255,.62)");
+    rond(c, g, 0, 2, 20);
+    streep(c, "rgba(255,255,255,.85)", 1.7, [-14, -7.4], [-11, -11.8], [-6.8, -15]);
+    streep(c, "rgba(255,255,255,.4)", 0.9, [14.6, 11], [11.6, 14.6]);
+    romp(c, "#5F6D90", "M-8 20.4 Q0 23 8 20.4 L7 26 L-7 26Z", 7, 0, 23);
+    straks(c, (c) => {
+      for (const x of [-4, 4]) vlam(c, x, 26, 9 + Math.sin(t * 25 + x) * 1.6, 1.8, "130,214,255", -Math.PI / 2);
+    });
   },
   wacht(c, t, a = {}) {
-    rond(c, `rgba(130,210,255,${0.55 + 0.25 * Math.sin(t * 30)})`, -34, 2, 8, 3.4);
     const g = a.grijp ?? 10;
-    streep(c, "#8894AE", 3, [16, 8], [22 + g * 0.4, 14], [24 + g, 9]);
-    streep(c, "#C9D2E3", 2, [24 + g, 9], [29 + g, 5]);
-    streep(c, "#C9D2E3", 2, [24 + g, 9], [29 + g, 13]);
-    veeg(c, "#F2B632", "M-27 -8 Q-28 -11 -23 -11 L8 -11 Q22 -10 25 0 Q26 10 14 11 L-22 11 Q-29 10 -28 4Z");
-    veeg(c, "#C98D1B", "M-28 5 L25 5 Q23 11 14 11 L-22 11 Q-28 10 -28 5Z");
-    veeg(c, "#22315A", "M6 -8 Q18 -7 20 1 L6 1Z");
-    veeg(c, "rgba(170,225,255,.65)", "M8 -6 Q15 -5 17 -1 L8 -1Z");
-    for (let i = 0; i < 4; i++) veeg(c, "#2A2A32", `M${-22 + i * 7} 11 L${-18.5 + i * 7} 11 L${-15.5 + i * 7} 5 L${-19 + i * 7} 5Z`);
-    const aan = t % 0.7 < 0.35;
-    rond(c, aan ? "rgba(90,160,255,.4)" : "rgba(255,90,90,.3)", -8, -14, 11);
-    rond(c, aan ? "#8FC0FF" : "#FF7A7A", -8, -13, 3.4, 3);
+    buisje(c, "#76829E", 3.2, [15, 8], [22 + g * 0.4, 14.4], [24 + g, 9]);
+    bolrond(c, "#5B6785", 22 + g * 0.4, 14.4, 2.2);
+    buisje(c, "#C3CDE2", 2, [24 + g, 9], [28 + g, 4.4], [30 + g, 5.6]);
+    buisje(c, "#C3CDE2", 2, [24 + g, 9], [28 + g, 13.6], [30 + g, 12.4]);
+    romp(c, "#E2A21E", "M-27 -8 Q-28 -11.4 -23 -11.4 L8 -11.4 Q22 -10.4 25.6 0 Q26.4 10 14 11.4 L-22 11.4 Q-29 10.4 -28 4Z", 14);
+    veeg(c, "rgba(74,40,4,.4)", "M-28 5 L25.6 5 Q23 11.4 14 11.4 L-22 11.4 Q-28 10.4 -28 5Z");
+    for (let i = 0; i < 5; i++) veeg(c, "#22222C", `M${-23 + i * 7} 11.2 L${-19.5 + i * 7} 11.2 L${-16.5 + i * 7} 5.4 L${-20 + i * 7} 5.4Z`);
+    // Het raam, met een spiegeling.
+    const r = c.createLinearGradient(8, -9, 18, 3);
+    for (const [o, k] of [[0, "#CFF2FF"], [0.35, "#3E8FC4"], [1, "#0A2140"]]) r.addColorStop(o, k);
+    veeg(c, r, "M5.6 -8.6 Q18.4 -7.4 20.6 1.2 L5.6 1.2Z");
+    streep(c, "rgba(255,255,255,.8)", 0.8, [8, -7.2], [14, -6], [17, -3]);
+    c.strokeStyle = "rgba(255,240,196,.7)";
+    c.lineWidth = 0.6;
+    c.stroke(pad("M-26.6 -7.6 Q-27 -10.8 -22.6 -10.8 L8 -10.8 Q21 -10 24.8 0"));
+    c.strokeStyle = "rgba(60,32,4,.5)";
+    c.stroke(pad("M-14 -11 L-14 5 M-4 -11 L-4 5"));
+    romp(c, "#4A5674", "M-31 -5 L-27 -5.6 L-27 7.4 L-31 6.6Z", 6, -29, 1);
+    romp(c, "#3C4662", "M-12.4 -11.2 L-3.6 -11.2 L-4.6 -13.2 L-11.4 -13.2Z", 5, -8, -12);
+    straks(c, (c) => {
+      vlam(c, -31, 0.8, 19 + Math.sin(t * 30) * 2.4, 4.4, "110,190,255");
+      const aan = Math.sin(t * 9) > 0;
+      lampje(c, -10, -14.4, 1.9, "80,150,255", aan ? 1 : 0.15);
+      lampje(c, -6, -14.4, 1.9, "255,80,80", aan ? 0.15 : 1);
+      lampje(c, 22.6, 4, 1.2, "255,244,214", 0.8);
+    });
   },
 };
 
 // Twee doeken: `achter` ligt achter het sterrenbeeld, `voor` eroverheen (alleen voor de avonturen).
 // `beeld()` geeft waar het sterrenbeeld nu staat: { z: zoom, x, y }. Alles zit daaraan vast en zoomt dus mee.
 class Ruimteverkeer {
-  constructor(vak, voor, camera, hemel) {
+  constructor(vak, voor, camera, hemel, foto) {
     this.vak = vak;
+    this.voor = voor;
+    this.foto = foto;
     this.camera = camera;
     this.hemel = hemel;
     const doek = (in_) => {
@@ -649,6 +1416,8 @@ class Ruimteverkeer {
     };
     this.doeken = [doek(vak), doek(voor)];
     this.c = this.doeken[0];
+    // Twee losse doekjes: een voor het figuur, een voor zijn schaduw- en lichtrand.
+    this.figuur = [doekje(1, 1), doekje(1, 1)];
   }
 
   get bezig() {
@@ -688,6 +1457,7 @@ class Ruimteverkeer {
     this.gaten = soort((p) => p.soort === "satelliet" && p.vorm !== "supernova");
     this.novas = soort((p) => p.vorm === "supernova" && p.soort === "satelliet");
     this.zon = this.lichamen.find((p) => p.soort === "zon");
+    this.zonplek = h.lichamen.find((p) => p.soort === "zon");
     const op = new Map(this.lichamen.map((p) => [p.id, p]));
     this.lijnen = h.lijnen.map(([a, b]) => [op.get(a), op.get(b)]).filter(([a, b]) => a && b && a !== b);
     this.trinityEl = h.trinity;
@@ -721,12 +1491,16 @@ class Ruimteverkeer {
     this._maat();
     this._kijkRond(naam);
     this.avontuur = !!AVONTUREN[naam];
+    this.arcade = !!AVONTUREN[naam]?.arcade;
+    this.druk = !!AVONTUREN[naam]?.oorlog;
+    this.dicht = false;
     this.c = this.doeken[this.avontuur ? 1 : 0];
     this.spiegel = !this.avontuur && Math.random() < 0.5;
     this.schieten = schieten;
     this.t = 0;
     this.dt = 0;
     this.vonken = [];
+    this.knallen = [];
     this.klok = {};
     this.traag = {};
     this.duwen = new Map();
@@ -739,9 +1513,9 @@ class Ruimteverkeer {
     const loop = (nu) => {
       if (!this.scene) return;
       this.raf = requestAnimationFrame(loop);
-      // Dertig beelden per seconde is genoeg. Na een pauze (ander tabblad) niet vooruitspringen.
-      if (nu - vorig < 30) return;
-      const dt = Math.min(0.1, vorig ? (nu - vorig) / 1000 : 0.033);
+      // Dertig beelden per seconde is genoeg; een arcadescène mag er zestig. Na een pauze (ander tabblad) niet vooruitspringen.
+      if (nu - vorig < (this.scene.snel ? 14 : 30)) return;
+      const dt = Math.min(this.arcade ? 0.5 : 0.1, vorig ? (nu - vorig) / 1000 : 0.033);
       vorig = nu;
       this.beeld(dt);
     };
@@ -751,7 +1525,10 @@ class Ruimteverkeer {
 
   stop() {
     cancelAnimationFrame(this.raf);
+    this.scene?.klaar?.();
     this.scene = null;
+    this.dicht = this._bedekt = false;
+    this.voor.parentElement?.classList.remove("bedekt");
     for (const c of this.doeken) {
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.clearRect(0, 0, c.canvas.width, c.canvas.height);
@@ -761,14 +1538,42 @@ class Ruimteverkeer {
     this.geraakt = new Set();
   }
 
+  // Een arcadescène netjes afbreken, met dezelfde overgang terug naar de hemel.
+  eruit() {
+    if (this.scene?.weg) this.scene.weg();
+    else this.stop();
+  }
+
+  // Een echte knop boven op het doek. De scène tekent hem zelf; dit is het deel dat je aanklikt.
+  knop({ x, y, b, h, tekst, klik }) {
+    const el = document.createElement("button"), k = { el, druk: false, over: false, weg: () => el.remove() };
+    el.type = "button";
+    el.className = "speelknop";
+    el.setAttribute("aria-label", tekst);
+    el.style.cssText = `left:${x}px;top:${y}px;width:${b}px;height:${h}px`;
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      klik();
+    });
+    el.addEventListener("pointerenter", () => (k.over = true));
+    el.addEventListener("pointerleave", () => (k.over = k.druk = false));
+    el.addEventListener("pointerdown", () => (k.druk = true));
+    this.voor.append(el);
+    return k;
+  }
+
   beeld(dt) {
     this.t += dt;
     this.dt = dt;
     if (this.t > this.scene.duur) return this.stop();
     if (this.vak.clientWidth !== this.bw || this.vak.clientHeight !== this.bh) this._maat();
-    const k = this.scherm ? { z: 1, x: 0, y: 0 } : this.camera(), q = this.dpr * k.z;
+    const cam = this.camera(), k = this.scherm ? { z: 1, x: 0, y: 0 } : cam, q = this.dpr * k.z;
+    this.kz = q;
+    // Waar de zon staat, in de maten waarin dit tafereel tekent.
+    const z = this.zonplek;
+    this.zonhier = !z ? null : this.scherm ? [z.x * cam.z + cam.x, z.y * cam.z + cam.y] : [this.spiegel ? this.ox + this.W - z.x : z.x - this.ox, z.y - this.oy];
     // Bezoekers komen zacht op en gaan zacht weg, voor als je intussen uitzoomt.
-    const alfa = 0.92 * (this.avontuur ? 1 : fase(this.t, 0, 0.5) * (1 - fase(this.t, this.scene.duur - 0.5, this.scene.duur)));
+    const alfa = this.arcade ? 1 : 0.92 * (this.avontuur ? 1 : fase(this.t, 0, 0.5) * (1 - fase(this.t, this.scene.duur - 0.5, this.scene.duur)));
     for (const c of this.doeken) {
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.clearRect(0, 0, c.canvas.width, c.canvas.height);
@@ -776,6 +1581,8 @@ class Ruimteverkeer {
       c.globalAlpha = alfa;
     }
     this.scene.teken(this.t, dt);
+    if (!this.scene) return;
+    if (this._bedekt !== this.dicht) this.voor.parentElement.classList.toggle("bedekt", (this._bedekt = this.dicht));
     this.vonkenTeken(dt);
     this._duwen();
   }
@@ -839,17 +1646,62 @@ class Ruimteverkeer {
     el.style.filter = filter;
   }
 
+  // Een kring van licht.
   boog(x, y, r, kleur, dik) {
+    const c = this.c, a = +(kleur.match(/[\d.]+\)$/)?.[0].slice(0, -1) ?? 1), kl = rgbVan(kleur).join();
+    optellen(c, () => {
+      for (const [b, f] of [[dik * 5, 0.1], [dik * 2.4, 0.25], [dik, 0.7], [dik * 0.35, 1]]) {
+        c.strokeStyle = `rgba(${kl},${klem(a * f)})`;
+        c.lineWidth = b;
+        c.beginPath();
+        c.arc(x, y, Math.max(0, r), 0, TAU);
+        c.stroke();
+      }
+    });
+  }
+
+  // Een schild: een bol van licht die aan de rand het helderst is.
+  schild(x, y, r, a) {
+    const c = this.c, g = c.createRadialGradient(x, y, r * 0.5, x, y, r);
+    g.addColorStop(0, "rgba(90,190,255,0)");
+    g.addColorStop(0.75, `rgba(110,206,255,${0.16 * a})`);
+    g.addColorStop(0.97, `rgba(190,240,255,${0.8 * a})`);
+    g.addColorStop(1, "rgba(150,220,255,0)");
+    optellen(c, () => {
+      rond(c, g, x, y, r);
+      lichtvlek(c, x, y, r * 1.7, "90,180,255", 0.35 * a);
+    });
+  }
+
+  // De gouden golf van Trinity, met een spoor van glinsters.
+  goudgolf(T, r, f, t) {
     const c = this.c;
-    c.strokeStyle = kleur;
-    c.lineWidth = dik;
-    c.beginPath();
-    c.arc(x, y, r, 0, 7);
-    c.stroke();
+    optellen(c, () => {
+      for (const [b, a, k] of [[60, 0.07, "255,150,50"], [30, 0.14, "255,184,80"], [11, 0.36, "255,214,136"], [2.6, 1, "255,250,230"]]) {
+        c.strokeStyle = `rgba(${k},${a * f})`;
+        c.lineWidth = b;
+        c.beginPath();
+        c.arc(T.x, T.y, r, 0, TAU);
+        c.stroke();
+      }
+      const n = this.W < 560 ? 36 : 70;
+      for (let i = 0; i < n; i++) {
+        const h = Math.PI * (0.94 + husselen(i, 81) * 0.7) + (husselen(i, 82) - 0.5) * t * 0.1, q = r - husselen(i, 83) ** 2 * 120;
+        if (q > 4) lichtvlek(c, T.x + Math.cos(h) * q, T.y + Math.sin(h) * q, 3 + husselen(i, 84) * 8, "255,222,150", f * (0.35 + 0.65 * Math.abs(Math.sin(t * 7 + i))));
+      }
+    });
+  }
+
+  // Welke kant het licht op komt voor iets op (x, y): [x, y] naar de zon.
+  naarZon(x, y) {
+    if (!this.zonhier) return [-0.6, -0.8];
+    const dx = this.zonhier[0] - x, dy = this.zonhier[1] - y, d = Math.hypot(dx, dy);
+    return d < 4 ? [-0.6, -0.8] : [dx / d, dy / d];
   }
 
   // Iets tekenen op een plek, met draaiing en grootte. kant: 1 = naar rechts, -1 = naar links.
-  zet(x, y, wat, { hoek = 0, schaal = 1, kant = 1, ...rest } = {}) {
+  // Het komt eerst op een los doekje. Daar krijgt het schaduw en een lichtrand uit de richting van de zon.
+  zet(x, y, wat, { hoek = 0, schaal = 1, kant = 1, maat, ...rest } = {}) {
     const c = this.c;
     if (wat === "astronaut") {
       // Overgangen tussen kantelen, zwaaien en nood altijd vloeiend.
@@ -860,46 +1712,101 @@ class Ruimteverkeer {
     }
     // Een ufo en een satelliet zijn van beide kanten gelijk: die hoeven niet om te draaien.
     if (wat === "ufo" || wat === "satelliet") kant = 1;
-    c.save();
-    c.translate(x, y);
-    c.rotate(hoek);
-    c.scale(schaal * this.s * kant, schaal * this.s);
-    if (typeof wat === "string") TEKEN[wat](c, rest.t ?? this.t, rest);
-    else wat(c);
-    c.restore();
+    const S = schaal * this.s, z = this.kz, straal = Math.max((maat && typeof wat !== "string" ? maat : FIGUURMAAT[wat] || 58) * (wat === "sterretje" ? maat || 1 : 1), rest.straal ? rest.straal + 12 : 0), d = Math.min(1600, Math.ceil(straal * S * z * 2) + 4);
+    if (!(S > 0) || d < 6) return;
+    if (wat === "sterretje") rest.maat = maat;
+    const [[k, f], [k2, f2]] = this.figuur;
+    if (k.width < d + 6) for (const q of [k, k2]) q.width = q.height = Math.ceil((d + 8) / 128) * 128;
+    const schoon = (q) => {
+      q.setTransform(1, 0, 0, 1, 0, 0);
+      q.globalAlpha = 1;
+      q.globalCompositeOperation = "source-over";
+      q.clearRect(0, 0, d + 6, d + 6);
+    };
+    schoon(f);
+    const [lx, ly] = this.naarZon(x, y), ch = Math.cos(hoek), sh = Math.sin(hoek);
+    LICHT.x = (lx * ch + ly * sh) * (kant < 0 ? -1 : 1);
+    LICHT.y = -lx * sh + ly * ch;
+    f.translate(d / 2, d / 2);
+    f.scale(z, z);
+    f.rotate(hoek);
+    f.scale(S * kant, S);
+    NAGLOED.length = 0;
+    f.save();
+    if (typeof wat === "string") TEKEN[wat](f, rest.t ?? this.t, rest);
+    else wat(f);
+    f.restore();
+    const na = NAGLOED.splice(0), u = S * z, rand = (o, kleur, hoe) => {
+      schoon(f2);
+      f2.drawImage(k, 0, 0, d, d, 0, 0, d, d);
+      f2.globalCompositeOperation = "destination-out";
+      f2.drawImage(k, 0, 0, d, d, lx * o, ly * o, d, d);
+      f2.globalCompositeOperation = "source-in";
+      f2.fillStyle = kleur;
+      f2.fillRect(0, 0, d, d);
+      f.globalCompositeOperation = hoe;
+      f.drawImage(k2, 0, 0, d, d, 0, 0, d, d);
+    };
+    f.setTransform(1, 0, 0, 1, 0, 0);
+    f.globalAlpha = 1;
+    // In een oorlog is het zo druk dat één schaduwrand genoeg is.
+    if (!this.druk) rand(3.4 * u, "rgba(3,5,20,.34)", "source-atop");
+    rand((this.druk ? 2.1 : 1.5) * u, "rgba(3,5,20,.5)", "source-atop");
+    rand(-1.05 * u, "rgba(255,240,212,.62)", "source-atop");
+    // Over het geheel: warm aan de zonkant, koel en donker eraf.
+    const m = d / 2, R = Math.min(m, 24 * u), g = f.createLinearGradient(m + lx * R, m + ly * R, m - lx * R, m - ly * R);
+    g.addColorStop(0, "rgba(255,238,206,.14)");
+    g.addColorStop(0.45, "rgba(20,24,60,.08)");
+    g.addColorStop(1, "rgba(4,7,28,.46)");
+    f.globalCompositeOperation = "source-atop";
+    f.fillStyle = g;
+    f.fillRect(0, 0, d, d);
+    f.globalCompositeOperation = "lighter";
+    for (const [stand, a, doe] of na) {
+      f.setTransform(stand);
+      f.globalAlpha = a;
+      doe(f);
+    }
+    c.drawImage(k, 0, 0, d, d, x - d / 2 / z, y - d / 2 / z, d / z, d / z);
   }
 
   jager(x, y, nr, rol = 0, hoek = 0, kant = 1) {
-    const c = this.c;
     // De staart van sterrenstof.
     if (this.om(`staart${nr}`, 0.05)) this.vonk(x - 14 * this.s * kant, y, { n: 1, kleur: ["#9FF3EA", "#FFC27A", "#FFFFFF"], kracht: 14, leven: 0.9, maat: 1.8 });
-    this.zet(x, y, () => {
-      teken3d(c, KOMEETJAGER, rol, 0.22, 0.55);
+    this.zet(x, y, (c) => {
+      teken3d(c, KOMEETJAGER, rol, 0.2, -0.62);
       if (Math.cos(rol) > 0.6) {
         c.scale(this.spiegel || kant < 0 ? -1 : 1, 1);
-        c.fillStyle = "#0B3B45";
-        c.font = "700 7px system-ui,sans-serif";
+        c.fillStyle = "rgba(11,40,56,.85)";
+        c.font = "700 5.6px system-ui,sans-serif";
         c.textAlign = "center";
-        c.fillText(nr, 0, 2.5);
+        c.fillText(nr, -1, 3.4);
       }
-    }, { hoek, kant });
+    }, { hoek, kant, maat: 32 });
   }
 
   vlinder(x, y, open, hoek = 0) {
     if (this.om("spoor", 0.07)) this.vonk(x - 38 * this.s, y, { n: 1, kleur: ["#8CDCFF", "#C9A6FF", "#fff"], kracht: 8, leven: 1.3, maat: 2 });
-    this.zet(x, y, (c) => teken3d(c, nachtvlinder(open), Math.sin(this.t * 0.7) * 0.2, 0.28, 0.42), { hoek, schaal: 1.15 });
+    this.zet(x, y, (c) => teken3d(c, nachtvlinder(open), Math.sin(this.t * 0.7) * 0.2, 0.28, 0.42), { hoek, schaal: 1.15, maat: 74 });
   }
 
-  // Letters, ook leesbaar als het tafereel gespiegeld is.
+  // Letters, ook leesbaar als het tafereel gespiegeld is. Met een zachte gloed in hun eigen kleur.
   letters(tekst, x, y, maat, kleur, aan = true) {
     if (!aan) return;
     const c = this.c;
     c.save();
     c.translate(x, y);
     if (this.spiegel) c.scale(-1, 1);
-    c.fillStyle = kleur;
-    c.font = `700 ${maat}px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace`;
+    c.font = `600 ${maat}px Inter,system-ui,sans-serif`;
+    c.letterSpacing = `${(maat * 0.09).toFixed(1)}px`;
     c.textAlign = "center";
+    c.lineJoin = "round";
+    c.strokeStyle = "rgba(3,5,16,.55)";
+    c.lineWidth = maat * 0.2;
+    c.strokeText(tekst, 0, 0);
+    c.shadowColor = kleur;
+    c.shadowBlur = maat * 0.6 * this.kz;
+    c.fillStyle = kleur;
     c.fillText(tekst, 0, 0);
     c.restore();
   }
@@ -916,12 +1823,20 @@ class Ruimteverkeer {
     const hoek = nood ? Math.sin(t * 5) * 0.16 : Math.sin(t * 0.9) * 0.25;
     this.zet(x, y, "astronaut", { zwaai: true, nood, hoek, kabel });
     if (!nood) return;
-    const c = this.c, s = this.s, bx = x + 26 * s, by = y - 36 * s + Math.sin(t * 2) * 2, g = glad(fase(t, sos, sos + 0.4));
+    // SOS, geprojecteerd in rood licht boven zijn helm.
+    const c = this.c, s = this.s, by = y - 36 * s + Math.sin(t * 2) * 2, g = glad(fase(t, sos, sos + 0.4)), aan = 0.55 + 0.45 * Math.cos(t * 7.8);
     c.save();
     c.globalAlpha *= g;
-    for (const [dx, dy, r] of [[-15, 15, 2], [-10, 10, 3.4], [-9, 0, 8], [0, -3, 10], [10, 0, 8], [0, 3, 8]]) rond(c, "#F2F5FA", bx + dx * s, by + dy * s, r * s);
+    optellen(c, () => {
+      lichtvlek(c, x, by - 3 * s, 36 * s, "255,60,70", 0.5 * aan, 20 * s);
+      const v = c.createLinearGradient(0, y - 18 * s, 0, by + 4 * s);
+      v.addColorStop(0, "rgba(255,80,90,.35)");
+      v.addColorStop(1, "rgba(255,80,90,.04)");
+      veeg(c, v, `M${x - 1} ${y - 18 * s} L${x + 1} ${y - 18 * s} L${x + 17 * s} ${by + 4 * s} L${x - 17 * s} ${by + 4 * s}Z`);
+    });
+    c.globalAlpha *= 0.4 + 0.6 * aan;
+    this.letters("SOS", x, by + 1 * s, 14 * s, "#FFC2C6", g > 0.05);
     c.restore();
-    this.letters("SOS", bx, by + 4 * s, 11 * s, t % 0.8 < 0.5 ? "#D22F3F" : "#7A2E3A", g > 0.5);
   }
 
   // Waar als er weer `elke` seconden voorbij zijn.
@@ -945,15 +1860,96 @@ class Ruimteverkeer {
     }
   }
 
-  // Een schot: een oranje ruitje met vaste snelheid en een einde (raak of voorbij).
+  // Een explosie: vuur dat kolkt, rook die blijft hangen, een schokgolf en vonken. S is de grootte.
+  knal(x, y, S = 1) {
+    this.knallen.push({ x, y, S, t: 0, zaad: Math.floor(Math.random() * 1000) });
+  }
+
+  // Een schot: een schicht licht met vaste snelheid en een einde (raak of voorbij).
   schot(x, y, doelX, doelY, kleur = "#FFA63D") {
     if (!this.schieten) return;
     const d = Math.hypot(doelX - x, doelY - y) || 1, v = 420 * this.s;
     this.vonken.push({ x, y, vx: ((doelX - x) / d) * v, vy: ((doelY - y) / d) * v, t: 0, leven: d / v, maat: 4, kleur, schot: true });
   }
 
+  schicht(x, y, hoek, S, kleur) {
+    const c = this.c, kl = rgbVan(kleur).join();
+    c.save();
+    c.translate(x, y);
+    c.rotate(hoek);
+    optellen(c, () => {
+      lichtvlek(c, -3 * S, 0, 19 * S, kl, 0.85, 8 * S);
+      lichtvlek(c, -4 * S, 0, 11 * S, "255,240,220", 0.95, 1.9 * S);
+    });
+    c.restore();
+  }
+
+  _knal(q) {
+    const c = this.c, { x, y, t: u, zaad: z } = q, M = q.S * this.s * 1.3, was = c.globalAlpha, H = (i, j) => husselen(z + i, j), n = q.S > 0.6 ? 14 : 8;
+    const wolk = (soort, i, X, Y, d, draai, a) => {
+      if (a <= 0.01) return;
+      c.save();
+      c.translate(X, Y);
+      c.rotate(draai);
+      c.globalAlpha = was * a;
+      c.drawImage(pluk(soort, i), -d, -d, d * 2, d * 2);
+      c.restore();
+    };
+    for (let i = 0; i < n; i++) {
+      const l = u / (1.3 + H(i, 1) * 1.1);
+      if (l >= 1) continue;
+      const uit = 1 - (1 - l) ** 3, h = H(i, 2) * TAU, g = H(i, 3) ** 0.7;
+      wolk("rook", i, x + Math.cos(h) * g * 74 * uit * M, y + Math.sin(h) * g * 62 * uit * M - l * 12 * M, (20 + uit * 58 * (0.5 + H(i, 4))) * M, h + (H(i, 5) - 0.5) * 1.6 * l, klem(u * 7) * (1 - l) ** 1.35 * 0.7);
+    }
+    optellen(c, () => {
+      lichtvlek(c, x, y, 230 * M, "255,160,80", 0.7 * Math.max(0, 1 - u * 1.3));
+      for (let i = 0; i < n; i++) {
+        const l = u / (0.5 + H(i, 6) * 0.6);
+        if (l >= 1) continue;
+        const uit = 1 - (1 - l) ** 2.6, h = H(i, 2) * TAU, g = H(i, 3) ** 0.7, X = x + Math.cos(h) * g * 52 * uit * M, Y = y + Math.sin(h) * g * 44 * uit * M, d = (14 + uit * 42 * (0.55 + H(i, 4) * 0.7)) * M, heet = klem(1.1 - l * 3.6), dr = h + (H(i, 5) - 0.5) * 2 * l;
+        wolk("vuur", i, X, Y, d, dr, klem((1 - l) * 1.4) * (0.85 - heet * 0.35));
+        wolk("heet", i, X, Y, d, dr, heet * 0.62);
+      }
+      const f = klem(1 - u * 3.4);
+      if (f) {
+        lichtvlek(c, x, y, 104 * M * (1 + u * 3), "255,248,232", f);
+        lichtvlek(c, x, y, 400 * M, "150,190,255", f * 0.7, 5 * M);
+      }
+      if (u < 0.9) {
+        const v = 1 - u / 0.9, r = (1 - v ** 2.2) * 190 * M;
+        for (const [b, a] of [[12, 0.1], [4.6, 0.22], [1.3, 0.6]]) {
+          c.strokeStyle = `rgba(190,220,255,${a * v ** 1.5})`;
+          c.lineWidth = b * M * (0.4 + v * 0.6);
+          c.beginPath();
+          c.ellipse(x, y, r, r * 0.3, -0.28 + H(0, 9), 0, TAU);
+          c.stroke();
+        }
+      }
+      c.lineCap = "round";
+      for (let i = 0; i < n * 2; i++) {
+        const l = u / (0.5 + H(i, 11) * 1.2);
+        if (l >= 1) continue;
+        const h = H(i, 12) * TAU, op = (e) => (1 - (1 - klem(e)) ** 2.6) * 200 * (0.2 + H(i, 13) ** 1.4) * M, a1 = op(l), a0 = op(l - 0.06), val = l * l * 14 * M;
+        c.globalAlpha = was * (1 - l) ** 1.1;
+        c.strokeStyle = l < 0.25 ? "#FFF4D6" : H(i, 14) > 0.5 ? "#FFB45E" : "#FF7E36";
+        c.lineWidth = (0.7 + H(i, 15) * 1.1) * M;
+        c.beginPath();
+        c.moveTo(x + Math.cos(h) * a0, y + Math.sin(h) * a0 * 0.85 + val);
+        c.lineTo(x + Math.cos(h) * a1, y + Math.sin(h) * a1 * 0.85 + val);
+        c.stroke();
+      }
+      c.globalAlpha = was;
+    });
+  }
+
   vonkenTeken(dt) {
-    const c = this.c;
+    const c = this.c, was = c.globalAlpha;
+    for (const q of this.knallen) {
+      if (!q.vast) q.t += dt;
+      this._knal(q);
+    }
+    this.knallen = this.knallen.filter((q) => q.t < 2.4);
+    const gloei = [];
     for (const v of this.vonken) {
       if (!v.vast) {
         v.t += dt;
@@ -962,26 +1958,52 @@ class Ruimteverkeer {
       }
       const f = v.t / v.leven;
       if (f >= 1) continue;
+      if (v.tekst || (!v.rook && !v.hoekig)) {
+        gloei.push([v, f]);
+        continue;
+      }
       c.save();
       c.translate(v.x, v.y);
-      if (v.tekst) {
-        c.globalAlpha = 1 - f ** 3;
-        this.letters(v.tekst, 0, 0, v.maat, v.kleur);
-      } else if (v.schot) {
-        c.rotate(Math.atan2(v.vy, v.vx));
-        c.scale(this.s, this.s);
-        veeg(c, v.kleur, "M7 0 L0 -2.6 L-7 0 L0 2.6Z");
-        veeg(c, "#FFF1D0", "M3 0 L0 -1.1 L-3 0 L0 1.1Z");
+      const [r, g, b] = rgbVan(v.kleur);
+      if (v.rook) {
+        // Welke rook het is, zegt de kleur: vuur, inkt, donkere rook of stoom.
+        const licht = r * 0.3 + g * 0.6 + b * 0.1, soort = r > 230 && b < 130 ? "vuur" : licht < 60 && b > r ? "inkt" : licht < 168 ? "rook" : "stoom", d = v.maat * this.s * (2.2 + f * 3.4);
+        c.rotate(v.r + v.t * 0.5);
+        c.globalAlpha = was * (soort === "vuur" ? 0.9 : 0.5) * (1 - f) * Math.min(1, v.t * 8);
+        if (soort === "vuur") c.globalCompositeOperation = "lighter";
+        c.drawImage(pluk(soort, Math.floor(v.r * 3)), -d, -d, d * 2, d * 2);
       } else {
-        c.globalAlpha = (v.rook ? 0.5 : 0.95) * (1 - f);
-        const r = v.maat * this.s * (v.rook ? 1 + f * 2.2 : 1 - f * 0.4);
-        if (v.hoekig) {
-          c.rotate(v.r + v.t * 5);
-          veeg(c, v.kleur, `M${r} 0 L${-r * 0.7} ${r * 0.8} L${-r * 0.6} ${-r * 0.9}Z`);
-        } else rond(c, v.kleur, 0, 0, r);
+        // Een scherf die tuimelt en af en toe het licht vangt.
+        const q = v.maat * this.s * (1 - f * 0.35) * 1.15, h = v.r + v.t * 5, l = 0.5 + 0.5 * Math.sin(h * 1.7);
+        c.rotate(h);
+        c.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(v.t * 6 + v.r)));
+        c.globalAlpha = was * Math.min(1, (1 - f) * 2);
+        c.fillStyle = `rgb(${mengrgb(mengrgb([r, g, b], [8, 10, 30], 0.5), [255, 252, 244], l * l * 0.9).join()})`;
+        c.beginPath();
+        c.moveTo(q, 0);
+        c.lineTo(-q * 0.7, q * 0.8);
+        c.lineTo(-q * 0.6, -q * 0.9);
+        c.fill();
       }
       c.restore();
     }
+    optellen(c, () => {
+      for (const [v, f] of gloei) {
+        if (v.tekst) continue;
+        if (v.schot) {
+          this.schicht(v.x, v.y, Math.atan2(v.vy, v.vx), this.s, v.kleur);
+          continue;
+        }
+        const r = v.maat * this.s * (1 - f * 0.4), a = (1 - f) * 0.95;
+        lichtvlek(c, v.x, v.y, r * 3.1, rgbVan(v.kleur).join(), a);
+        lichtvlek(c, v.x, v.y, r * 1.05, "255,255,255", a * 0.9);
+      }
+    });
+    for (const [v, f] of gloei) if (v.tekst) {
+      c.globalAlpha = was * (1 - f ** 3);
+      this.letters(v.tekst, v.x, v.y, v.maat, v.kleur);
+    }
+    c.globalAlpha = was;
     this.vonken = this.vonken.filter((v) => v.t < v.leven);
   }
 }
@@ -1031,12 +2053,7 @@ const ONTMOETINGEN = {
         const wy = t < pak ? tussen(H * 0.8, los[1] - 9 * s, glad(fase(t, 8.5, pak))) : los[1] - 9 * s - (t - pak) * 3;
         if (t < 5) {
           const ax = sx - 74 * s, ay = y + 38 * s + Math.sin(t * 2) * 4;
-          w.c.strokeStyle = "#FFB25C";
-          w.c.lineWidth = 1.4;
-          w.c.beginPath();
-          w.c.moveTo(sx - 30 * s, y + 4 * s);
-          w.c.quadraticCurveTo(sx - 58 * s, y + 40 * s, ax, ay);
-          w.c.stroke();
+          buisje(w.c, "#E08A34", 1.5, ...Array.from({ length: 11 }, (_, i) => ((f) => [(1 - f) ** 2 * (sx - 26 * s) + 2 * f * (1 - f) * (sx - 58 * s) + f * f * ax, (1 - f) ** 2 * (y + 6 * s) + 2 * f * (1 - f) * (y + 40 * s) + f * f * ay])(i / 10)));
           w.zet(ax, ay, "astronaut", { hoek: Math.sin(t * 1.7) * 0.25, kabel: 0 });
         } else if (t < pak) w.noodgeval(...los, t, 6.2);
         else w.zet(wx + 46 * s, wy + 9 * s, "astronaut", { hoek: 0.1, zwaai: true, kabel: 18 });
@@ -1127,7 +2144,7 @@ const ONTMOETINGEN = {
         if (t > 5) {
           const rx = t < pik ? tussen(-90, X - 48 * s, glad(fase(t, 5, pik))) : X - 48 * s - v ** 2 * W * 0.03;
           const ry = y + 8 * s - v * 26 + Math.sin(t * 3) * 3;
-          if (t > pik) streep(w.c, "#FFB25C", 1.4, ...Array.from({ length: 9 }, (_, i) => [rx + (12 + i * 4) * s, ry - 8 * s + Math.sin(i - t * 12) * 4]));
+          if (t > pik) buisje(w.c, "#E08A34", 1.5, ...Array.from({ length: 9 }, (_, i) => [rx + (12 + i * 4) * s, ry - 8 * s + Math.sin(i - t * 12) * 4]));
           // Wegrijden met de neus vooruit.
           w.zet(rx, ry, (c) => {
             if (v) c.scale(-1, 1);
@@ -1175,10 +2192,7 @@ const ONTMOETINGEN = {
         const schrik = t > 11.8 && t < 12.9;
         w.zet(ux + (schrik ? Math.sin(t * 60) * 3 : 0), uy, "ufo", { straal: t > 7 && t < 12.2 ? 150 * fase(t, 7, 7.6) : 0, hoek: t > 12.6 ? -0.25 : 0 });
         if (schrik) {
-          w.c.fillStyle = "#FFD27A";
-          w.c.font = `700 ${24 * s}px system-ui,sans-serif`;
-          w.c.textAlign = "center";
-          w.c.fillText("!", ux, uy - 24 * s);
+          w.letters("!", ux, uy - 24 * s, 24 * s, "#FFD27A");
         }
       },
     };
@@ -1214,10 +2228,16 @@ const ONTMOETINGEN = {
         w.jager(x, y + Math.sin(t * 1.5) * 5, 3, r, hoek);
         const f = fase(t, raak - 1.3, raak);
         if (f > 0 && t < raak) {
-          const px = tussen(W * 1.05, rx, f), py = tussen(-20, ry, f), g = w.c.createLinearGradient(px, py, px + 90 * s, py - 80 * s);
-          g.addColorStop(0, "#fff");
-          g.addColorStop(1, "rgba(190,225,255,0)");
-          streep(w.c, g, 2.4, [px, py], [px + 90 * s, py - 80 * s]);
+          const px = tussen(W * 1.05, rx, f), py = tussen(-20, ry, f);
+          w.c.save();
+          w.c.translate(px, py);
+          w.c.rotate(Math.atan2(80, -90));
+          optellen(w.c, () => {
+            w.c.drawImage(staartbeeld("150,200,255"), -120 * s, -11 * s, 124 * s, 22 * s);
+            lichtvlek(w.c, 0, 0, 16 * s, "200,226,255", 0.95);
+            lichtvlek(w.c, 0, 0, 6 * s, "255,255,255", 1);
+          });
+          w.c.restore();
         }
         // Drie schoten die precies op tijd aankomen.
         const reis = Math.hypot(rx - W * 0.36, ry - y) / (420 * s);
@@ -1358,72 +2378,106 @@ const ROOK = ["#5B6070", "#8A8F9E", "#3E4250"], VUUR = ["#FFD27A", "#FF9A3D", "#
 
 // Een alien te voet. (0, 0) is zijn zitvlak. armen: 0 = omlaag, 1 = omhoog. buig: voorover.
 TEKEN.alien = (c, t, a = {}) => {
-  const b = a.boos || 0, r = a.rood || 0, meng = (p, q) => p.map((x, i) => tussen(x, q[i], b)).map((x, i) => Math.round(tussen(x, [255, 92, 70][i], r)));
-  const lijf = `rgb(${meng([88, 179, 104], [196, 44, 58])})`, kop = `rgb(${meng([108, 203, 124], [232, 70, 82])})`;
+  const b = a.boos || 0, r = a.rood || 0, meng = (p, q) => `rgb(${mengrgb(mengrgb(p, q, b), [236, 84, 62], r).join()})`;
+  const lijf = meng([70, 158, 92], [176, 34, 50]), kop = meng([98, 190, 116], [212, 56, 66]), iris = meng([36, 120, 70], [150, 16, 30]);
   const z = Math.sin(t * 5) * 1.5;
-  if (a.zit) for (const x of [-3, 3]) streep(c, lijf, 2.8, [x, -1], [x + 2, 4], [x + 2 + (x > 0 ? z : -z), 10]);
-  else for (const x of [-3, 3]) streep(c, lijf, 2.8, [x, -1], [x, 5], [x + 2.4, 5.6]);
+  for (const x of [-3, 3]) {
+    const P = a.zit ? [[x, -1], [x + 2, 4], [x + 2 + (x > 0 ? z : -z), 9.6]] : [[x, -1], [x * 1.1, 3], [x, 5.4]];
+    buisje(c, lijf, 3, ...P);
+    bolrond(c, lijf, P.at(-1)[0] + 1.3, P.at(-1)[1] + 0.5, 2.6, 1.5);
+  }
   c.save();
   c.rotate(a.buig || 0);
-  rond(c, lijf, 0, -7, 5.5, 7.5);
+  bolrond(c, lijf, 0, -7, 5.6, 7.7);
+  rond(c, tinten(lijf).l, 0.6, -5, 2.8, 4.2), rond(c, tinten(lijf).b, 0.8, -4.8, 2.9, 4.2);
   const op = a.armen || 0;
   for (const k of [-1, 1]) {
     const tril = a.zwaai && k > 0 ? Math.sin(t * 9) * 4 : a.vuist && k > 0 ? Math.sin(t * 22) * 2.5 : 0;
-    const h = a.zwaai || a.vuist ? (k > 0 ? 1 : op) : op;
-    streep(c, lijf, 2.6, [k * 4, -10], [k * tussen(9, 10, h) + (a.zwaai ? tril : 0), tussen(-3, -21, h) + (a.vuist ? tril : 0)]);
-    if (a.vuist && k > 0) rond(c, kop, 10, -22 + tril, 2.8);
+    const h = a.zwaai || a.vuist ? (k > 0 ? 1 : op) : op, hand = [k * tussen(9, 10, h) + (a.zwaai ? tril : 0), tussen(-3, -21, h) + (a.vuist ? tril : 0)];
+    buisje(c, lijf, 2.7, [k * 4, -10], [k * tussen(8.4, 9.4, h), tussen(-7.4, -14, h)], hand);
+    bolrond(c, kop, ...hand, a.vuist && k > 0 ? 2.7 : 1.8);
   }
-  rond(c, kop, 0, -18, 8.5, 6.5);
-  [-5, 0, 5].forEach((x, i) => {
-    const y = i === 1 ? -30 : -28;
-    streep(c, kop, 1.4, [x * 0.9, -22], [x * 1.25, y]);
-    rond(c, a.bril ? "#10142A" : "#fff", x * 1.25, y, a.bril ? 3 : 2.5);
-    if (!a.bril && t % 3.1 > 0.14) rond(c, "#10202A", x * 1.25 + 0.8, y, 1.1);
-  });
-  if (a.bril) streep(c, "#10142A", 1.2, [-7, -28], [0, -30], [7, -28]);
+  const ogen = [-6.2, 0, 6.2].map((x, i) => [x, i === 1 ? -12 : -10, 2.6, t % 3.1 > 0.14 ? 1 : 0, iris]);
+  alienkop(c, 0, -18, kop, ogen);
+  bolrond(c, kop, 0, -18, 8.6, 6.6);
+  rond(c, tinten(kop).d, -5.4, -17, 1, 0.7);
+  rond(c, tinten(kop).d, 5.8, -15.6, 0.8, 0.6);
+  if (a.bril) {
+    // Een zonnebril met drie glazen.
+    for (const [x, y] of ogen) {
+      const g = c.createLinearGradient(x - 2, -18 + y - 3, x + 2, -18 + y + 3);
+      g.addColorStop(0, "#5A6EA6");
+      g.addColorStop(0.4, "#141A34");
+      g.addColorStop(1, "#05070F");
+      rond(c, g, x, -18 + y, 3.3, 2.8);
+      streep(c, "rgba(255,255,255,.75)", 0.6, [x - 1.6, -18 + y - 1.2], [x - 0.4, -18 + y - 1.8]);
+    }
+    streep(c, "#10142A", 1.1, [-6, -28], [0, -30], [6, -28]);
+  }
+  const mond = tinten(kop).z;
   if (b > 0.5) {
-    streep(c, "#4A0F18", 1.6, [-5, -21.5], [-0.8, -19.4]);
-    streep(c, "#4A0F18", 1.6, [5.6, -21.5], [1.4, -19.4]);
-    streep(c, "#4A0F18", 1.2, [-3, -14.4], [0.4, -16], [4, -14.4]);
-  } else streep(c, "#24603A", 1.2, [-3.6, -16.4], [-1, -14.6], [1.8, -14.6], [4.4, -16.4]);
+    streep(c, mond, 1.5, [-5, -21.7], [-0.8, -19.5]);
+    streep(c, mond, 1.5, [5.6, -21.7], [1.4, -19.5]);
+    streep(c, mond, 1.1, [-3, -14.4], [0.4, -15.8], [3.8, -14.4]);
+  } else streep(c, mond, 1.1, [-3.4, -16.4], [-1, -14.7], [1.6, -14.7], [4, -16.4]);
   c.restore();
 };
 TEKEN.pakje = (c) => {
-  c.fillStyle = "#E7A65A";
-  c.fillRect(-7, -6, 14, 12);
-  c.fillStyle = "#E0574F";
-  c.fillRect(-1.5, -6, 3, 12);
-  c.fillRect(-7, -1.5, 14, 3);
-  streep(c, "#E0574F", 1.8, [0, -6], [-4, -10], [-5, -7], [0, -6], [4, -10], [5, -7], [0, -6]);
+  // Een doos met drie zichtbare kanten.
+  romp(c, "#C98A48", "M-7 -4 L5 -4 L5 7 L-7 7Z", 9, -1, 1.5, false);
+  veeg(c, tinten("#E9B878").l, "M-7 -4 L-4 -7.4 L8 -7.4 L5 -4Z");
+  veeg(c, tinten("#C98A48").d, "M5 -4 L8 -7.4 L8 3.4 L5 7Z");
+  veeg(c, "#C4372F", "M-2.4 -4 L0.4 -4 L0.4 7 L-2.4 7Z M-2.4 -4 L0.6 -7.4 L3.4 -7.4 L0.4 -4Z M-7 .4 L5 .4 L5 2.8 L-7 2.8Z");
+  veeg(c, "#8E211F", "M5 .4 L8 -3 L8 -.6 L5 2.8Z");
+  buisje(c, "#D8463C", 1.7, [0.5, -5.8], [-4, -9.6], [-4.6, -6.4], [0.5, -5.8]);
+  buisje(c, "#D8463C", 1.7, [0.5, -5.8], [5, -9.8], [5.6, -6.6], [0.5, -5.8]);
 };
 TEKEN.vlag = (c, t, a = {}) => {
-  streep(c, "#E8EEF8", 1.4, [0, 0], [0, -22]);
-  const g = Math.sin(t * 5) * 1.6;
-  if (a.finish) {
-    for (let i = 0; i < 12; i++) {
-      c.fillStyle = (i + Math.floor(i / 4)) % 2 ? "#111827" : "#fff";
-      c.fillRect((i % 4) * 4.5, -22 + Math.floor(i / 4) * 4 + g * ((i % 4) / 4), 4.6, 4.1);
-    }
-  } else veeg(c, "#FFD27A", `M0 -22 Q6 ${-24 + g} 14 ${-21 + g} L14 ${-12 + g} Q6 ${-15 + g} 0 -13Z`);
+  buisje(c, "#D5DDEE", 1.4, [0, 0], [0, -22]);
+  bolrond(c, "#E8C46A", 0, -22.6, 1.2);
+  const n = 12, golf = (i) => Math.sin(t * 5 - i * 0.62) * i * 0.16, B = a.finish ? 18 : 15, H = a.finish ? 12 : 9;
+  // Een doek dat golft: smalle banen, elk met zijn eigen licht.
+  for (let i = 0; i < n; i++) {
+    const x = (i / n) * B, b = B / n + 0.25, y = -21.6 + golf(i), l = 0.5 + 0.5 * Math.cos(t * 5 - i * 0.62);
+    if (a.finish) for (let j = 0; j < 3; j++) (c.fillStyle = `rgb(${mengrgb((Math.floor(i / 3) + j) % 2 ? [22, 26, 40] : [250, 250, 252], [120, 130, 160], 0.34 * (1 - l)).join()})`), c.fillRect(x, y + (j * H) / 3, b, H / 3 + 0.2);
+    else (c.fillStyle = `rgb(${mengrgb([168, 104, 24], [255, 224, 140], l).join()})`), c.fillRect(x, y, b, H);
+  }
 };
-TEKEN.steen = (c) => veeg(c, "#9AA5BD", "M-4 -2 L-1 -4.4 L4 -2.6 L3.4 3 L-2 4.2Z");
+TEKEN.steen = (c) => {
+  romp(c, "#8E95A8", "M-4 -2 L-1 -4.4 L4 -2.6 L3.4 3 L-2 4.2Z", 5, 0, 0, false);
+  veeg(c, "rgba(255,250,236,.35)", "M-4 -2 L-1 -4.4 L1 -1 L-1.6 .4Z");
+  veeg(c, "rgba(6,8,24,.35)", "M3.4 3 L-2 4.2 L0 1.4 L1 -1Z");
+};
 TEKEN.bloem = (c) => {
-  streep(c, "#5FBF7A", 1.4, [0, 0], [0, 9]);
-  for (let i = 0; i < 5; i++) rond(c, "#FF8AC8", Math.cos(i * 1.257) * 3.4, Math.sin(i * 1.257) * 3.4, 2.6);
-  rond(c, "#FFD27A", 0, 0, 2.2);
+  buisje(c, "#3F9A58", 1.4, [0, 0], [0.8, 5], [0, 9]);
+  veeg(c, "#4DB068", "M.6 5 Q4 3 5 5.4 Q2.6 7 .6 5.6Z");
+  for (let i = 0; i < 6; i++) bolrond(c, "#F277B4", Math.cos(i * 1.047) * 3.3, Math.sin(i * 1.047) * 3.3, 2.5, 1.8, i * 1.047);
+  bolrond(c, "#F6C343", 0, 0, 2.1);
 };
 TEKEN.laars = (c) => {
-  veeg(c, "#8A5A3A", "M-5 -9 L2 -9 L2 0 Q9 1 9 6 L-5 6Z");
-  streep(c, "#3E2718", 1.6, [-5, 6.6], [9, 6.6]);
+  romp(c, "#7C4E2E", "M-5 -9 L2 -9 L2.4 -1 Q9.4 0 9.4 6 L-5 6Z", 9, 1, -1, false);
+  streep(c, "#2A180E", 1.8, [-5, 6.6], [9.2, 6.6]);
+  streep(c, "rgba(255,226,186,.6)", 0.7, [-4, -8], [-4, 2]);
+  streep(c, "#3E2718", 1.4, [-5, -8.6], [2, -8.6]);
 };
-TEKEN.hart = (c) => veeg(c, "#FF8AC8", "M0 8 Q-12 -1 -8 -6 Q-4 -10 0 -4 Q4 -10 8 -6 Q12 -1 0 8Z");
+TEKEN.hart = (c) => {
+  romp(c, "#F0579A", "M0 8 C-13 -1 -9 -10 -3.6 -8.4 C-1.4 -7.6 -.4 -5.6 0 -4 C.4 -5.6 1.4 -7.6 3.6 -8.4 C9 -10 13 -1 0 8Z", 10, 0, 0, false);
+  rond(c, "rgba(255,255,255,.75)", -4, -4.6, 1.6, 1, -0.6);
+  straks(c, (c) => lichtvlek(c, 0, -1, 16, "255,110,180", 0.35));
+};
 TEKEN.sterretje = (c, t, a = {}) => {
   const q = 6 * (a.maat || 1);
-  veeg(c, "#FFE9A8", `M0 ${-q} L${q * 0.28} ${-q * 0.28} L${q} 0 L${q * 0.28} ${q * 0.28} L0 ${q} L${-q * 0.28} ${q * 0.28} L${-q} 0 L${-q * 0.28} ${-q * 0.28}Z`);
+  straks(c, (c) => {
+    lichtvlek(c, 0, 0, q * 1.7, "255,206,110", 0.8);
+    sprankel(c, 0, 0, q * 1.7, "255,226,160", 0.95, q * 0.13);
+    lichtvlek(c, 0, 0, q * 0.55, "255,255,246", 1);
+  });
 };
 TEKEN.stoel = (c) => {
-  streep(c, "#E8EEF8", 1.8, [-15, 9], [-9, -1], [9, 1], [13, 9]);
-  streep(c, "#FF8AC8", 3.4, [-18, -13], [-9, 0], [12, 2]);
+  buisje(c, "#D5DDEE", 1.7, [-15, 9], [-9, -1], [9, 1], [13, 9]);
+  buisje(c, "#D5DDEE", 1.3, [-4, 9], [2, 0]);
+  buisje(c, "#E0679E", 3.6, [-18, -13], [-9, 0], [12, 2]);
+  for (let i = 0; i < 5; i++) streep(c, "rgba(255,255,255,.55)", 0.8, [-6 + i * 4, -0.9 + i * 0.4], [-6.2 + i * 4, 2 + i * 0.4]);
 };
 
 // Duizelige sterretjes rond een hoofd.
@@ -1438,20 +2492,24 @@ const naschok = (t, t0, kracht, snel = 22) => (t < t0 ? 0 : Math.sin((t - t0) * 
 
 // Gouden stralen vanuit Trinity over de hele hemel; een paar lagen over elkaar geeft zachte randen.
 function goudstralen(w, T, t, gloed) {
-  const a = w.c, R = Math.hypot(w.W, w.H), g = a.createRadialGradient(T.x, T.y, 20, T.x, T.y, R * 0.85);
-  g.addColorStop(0, `rgba(255,205,100,${0.13 * gloed})`);
-  g.addColorStop(1, "rgba(255,205,100,0)");
-  a.fillStyle = g;
-  for (let i = 0; i < 14; i++) {
-    const h = (i / 14) * Math.PI * 2 + t * 0.06, b = 0.06 + 0.03 * Math.sin(t * 0.9 + i * 2.1);
-    for (const q of [1, 0.7, 0.4]) {
-      a.beginPath();
-      a.moveTo(T.x, T.y);
-      a.lineTo(T.x + Math.cos(h - b * q) * R, T.y + Math.sin(h - b * q) * R);
-      a.lineTo(T.x + Math.cos(h + b * q) * R, T.y + Math.sin(h + b * q) * R);
-      a.fill();
+  const a = w.c, R = Math.hypot(w.W, w.H);
+  optellen(a, () => {
+    lichtvlek(a, T.x, T.y, R * 0.8, "255,170,70", 0.3 * gloed);
+    for (let i = 0; i < 16; i++) {
+      const h = (i / 16) * TAU + t * 0.05 + husselen(i, 71) * 0.3, b = 0.035 + husselen(i, 72) * 0.05 + 0.015 * Math.sin(t * 0.9 + i * 2.1), L = R * (0.6 + husselen(i, 73) * 0.45);
+      const g = a.createRadialGradient(T.x, T.y, 12, T.x, T.y, L), k = (0.07 + husselen(i, 74) * 0.08) * gloed;
+      g.addColorStop(0, `rgba(255,226,160,${k})`);
+      g.addColorStop(0.5, `rgba(255,190,100,${k * 0.5})`);
+      g.addColorStop(1, "rgba(255,170,70,0)");
+      a.fillStyle = g;
+      for (const q of [1, 0.66, 0.33]) {
+        a.beginPath();
+        a.moveTo(T.x, T.y);
+        a.arc(T.x, T.y, L, h - b * q, h + b * q);
+        a.fill();
+      }
     }
-  }
+  });
 }
 
 // Elk avontuur: naam, wat er in beeld moet staan, en `maak`, die niets teruggeeft als dat er niet is.
@@ -1486,20 +2544,13 @@ const AVONTUREN = {
           klappen.forEach(([wanneer, x, y], i) => {
             if (!w.eens(`k${i}`, wanneer)) return void (schok += naschok(t, wanneer, 2.4, 40));
             if (t < 7.5) w.vonk(x, y, { n: 5, kleur: ["#8FE4FF", "#fff"], kracht: 40, leven: 0.5, maat: 2 });
-            else {
-              w.vonk(x, y, { n: 8, kleur: VUUR, kracht: 50, leven: 0.7 });
-              w.vonk(x, y, { n: 4, kleur: ROOK, kracht: 18, leven: 1.8, maat: 5, rook: true });
-            }
+            else w.knal(x, y, 0.34);
           });
           if (w.eens("breuk", 7.5)) w.vonk(p.x, p.y, { n: 30, kleur: ["#8FE4FF", "#D8F6FF"], kracht: 110, leven: 0.9, hoekig: true });
           const heel = fase(t, 14, 15) * (1 - fase(t, 15.4, 17));
           w.duw(p, { dx: schok, dy: schok * 0.5, licht: 1 - 0.35 * fase(t, 7.6, 9) * (1 - fase(t, 13, 14.6)) + heel * 0.6 });
           if (kapot && w.om("rook", 0.12)) w.vonk(p.x + (Math.random() - 0.5) * p.r, p.y - p.r * 0.5, { n: 1, kleur: ROOK, kracht: 14, leven: 1.6, maat: 5, rook: true });
-          if (schild) {
-            const raak = klappen.some(([q]) => t > q && t < q + 0.18);
-            w.boog(p.x, p.y, p.r + 13, `rgba(143,228,255,${schild * (raak ? 0.95 : 0.45 + 0.1 * Math.sin(t * 8))})`, 2.4);
-            rond(w.c, `rgba(143,228,255,${schild * (raak ? 0.28 : 0.1)})`, p.x, p.y, p.r + 13);
-          }
+          if (schild) w.schild(p.x, p.y, p.r + 13, schild * (klappen.some(([q]) => t > q && t < q + 0.18) ? 1 : 0.5 + 0.08 * Math.sin(t * 8)));
           [0, 1].forEach((i) => {
             const y = p.y + (i ? 74 : -74) * s, stop = p.x + k * 150 * s;
             const [x, , vx] = vlucht(t, [[8.4 + i * 0.3, uit, y], [10.4 + i * 0.3, stop, y], [12.6, stop, y], [18.4, in_ - k * 90, y]]);
@@ -1709,8 +2760,11 @@ const AVONTUREN = {
           w.duw(p, { schaal: 1 + glans * 0.35, licht: 1 - dof * 0.5 + glans * 0.9, hoek: poets ? Math.sin(t * 11) * 0.12 : 0 });
           w.zet(x, y, "scooter", { kant: k, zwaai: t > 11.6 && t < 13.6 });
           if (poets) {
-            streep(w.c, "rgb(88,179,104)", 2.4 * s, [x + k * 3 * s, y - 5 * s], [p.x + wrijf[0], p.y + wrijf[1]]);
-            veeg(w.c, "#FFF3C4", `M${p.x + wrijf[0] - 5} ${p.y + wrijf[1] - 4} l9 -1 l2 7 l-10 2Z`);
+            buisje(w.c, "rgb(70,158,92)", 2.8 * s, [x + k * 3 * s, y - 5 * s], [p.x + wrijf[0], p.y + wrijf[1]]);
+            w.c.save();
+            w.c.translate(p.x + wrijf[0], p.y + wrijf[1]);
+            romp(w.c, "#E9D9A6", "M-5 -4 Q0 -6 4.4 -4.8 L6 2 Q1 4.6 -4 4Z", 7, 0, 0, false);
+            w.c.restore();
             if (w.om("sop", 0.16)) w.vonk(p.x + wrijf[0], p.y + wrijf[1], { n: 1, kleur: ["#fff", "#CDEBFF", "#FFE9A8"], kracht: 26, leven: 0.9, maat: 2.6 });
           }
           if (w.eens("ting", 10.8)) {
@@ -1744,7 +2798,7 @@ const AVONTUREN = {
           const hoek = f < 0 || eind ? 0.05 : Math.sin(f * 2.1) * 0.07 + wankel * Math.sin(f * 6.5) * 0.42;
           w.zet(px, py + voet, (c) => {
             c.translate(0, -17);
-            if (t > 2 && !eind) streep(c, "#E8EEF8", 1.8, [-32, 6 + Math.sin(f * 2) * 2], [32, 6 - Math.sin(f * 2) * 2]);
+            if (t > 2 && !eind) buisje(c, "#D5DDEE", 1.9, [-32, 6 + Math.sin(f * 2) * 2], [32, 6 - Math.sin(f * 2) * 2]);
             TEKEN.astronaut(c, t, { kabel: 0, zwaai: f > T ? 1 : 0, nood: wankel > 0.5 ? 1 : 0 });
           }, { hoek });
           if (w.eens("wow", 3 + T * 0.56)) w.tekst("WOOOH!", px, py - 34 * s, 14, "#FFB27A");
@@ -1806,7 +2860,7 @@ const AVONTUREN = {
               const h = (k > 0 ? Math.PI : 0) + kr * 0.6 + Math.sign(kr) * (j / 8) * om * (1.5 + Math.abs(kr) * 0.6);
               return [p.x + Math.cos(h) * (p.r + 1.5 - knijp), p.y + Math.sin(h) * (p.r + 1.5) * (i % 2 ? 1 : 0.62)];
             });
-            streep(w.c, "#8A5BD6", 3.2 * s, ...P);
+            buisje(w.c, "#7E4FC8", 3.6 * s, ...P);
           }
           if (t > 6.4 && t < 12.4 && w.om("hart", 0.5)) w.tekst("♥", p.x + (Math.random() - 0.5) * 40, p.y - p.r - 6, 15, een(["#FF8AC8", "#FF6B8A", "#C9A6FF"]));
         },
@@ -1981,9 +3035,12 @@ const AVONTUREN = {
           w.zet(px, py, "scooter", { kant: w.kijk("a", vx) });
           // De lantaarn aan een stok, voor hem uit.
           const k = w.kijk("a", vx), lx = px + k * 25 * s, ly = py + 9 * s;
-          streep(w.c, "#C98D1B", 1.6 * s, [px + k * 8 * s, py - 8 * s], [lx, py - 14 * s], [lx, ly - 6 * s]);
-          rond(w.c, `rgba(255,214,120,${0.24 + 0.06 * Math.sin(t * 13)})`, lx, ly, 15 * s);
-          rond(w.c, "#FFE9A8", lx, ly, 4.4 * s, 5.4 * s);
+          buisje(w.c, "#A9743A", 1.8 * s, [px + k * 8 * s, py - 8 * s], [lx, py - 14 * s], [lx, ly - 6 * s]);
+          optellen(w.c, () => {
+            lichtvlek(w.c, lx, ly, 46 * s, "255,190,90", 0.5 + 0.06 * Math.sin(t * 13));
+            lichtvlek(w.c, lx, ly, 13 * s, "255,226,160", 1);
+            lichtvlek(w.c, lx, ly, 6 * s, "255,255,240", 1);
+          });
           sterren.forEach(([p, bij], i) => {
             const aan = 2.5 + bij * T, brand = fase(t, aan, aan + 0.5), rust = fase(t, T + 6, T + 8.6);
             w.duw(p, { licht: tussen(tussen(1, 0.35, fase(t, 0.3, 2)), 1.7 - rust * 0.7, brand), schaal: 1 + 0.45 * Math.sin(fase(t, aan, aan + 0.9) * Math.PI) + 0.12 * brand * (1 - rust) });
@@ -2087,7 +3144,7 @@ const AVONTUREN = {
           const buig = beet ? 7 + Math.sin(t * 20) * 3 : 0, T = [top[0], top[1] + buig];
           w.c.globalAlpha = 0.92 * er;
           w.zet(...Z, "alien", { zit: true, kant: k, armen: 0.35, zwaai: ronde && vangst && f < 0.1 });
-          streep(w.c, "#C98D1B", 2 * s, [p.x + k * 7 * s, p.y - 14 * s], [(p.x + T[0]) / 2 + k * 5, (p.y + T[1]) / 2 - 12 * s], T);
+          buisje(w.c, "#A9743A", 2.2 * s, [p.x + k * 7 * s, p.y - 14 * s], [(p.x + T[0]) / 2 + k * 5, (p.y + T[1]) / 2 - 12 * s], T);
           w.c.strokeStyle = "rgba(230,240,255,.8)";
           w.c.lineWidth = 0.8;
           w.c.beginPath();
@@ -2095,7 +3152,7 @@ const AVONTUREN = {
           w.c.quadraticCurveTo((T[0] + h[0]) / 2, Math.max(T[1], h[1]) + (beet ? 0 : 18 * f), ...h);
           w.c.stroke();
           if (vangst) w.zet(h[0], h[1] + 8 * s, ronde ? "sterretje" : "laars", { hoek: Math.sin(t * 5) * 0.3, maat: 1.6 });
-          else rond(w.c, "#E0574F", h[0], h[1], 2.6 * s);
+          else bolrond(w.c, "#D8463C", h[0], h[1], 2.8 * s);
           w.c.globalAlpha = 0.92;
           w.duw(n, { licht: beet ? 1.25 : 1 });
           w.duw(p, { dy: beet ? Math.sin(t * 20) : 0 });
@@ -2159,10 +3216,7 @@ const AVONTUREN = {
           w.eigen(w.trinityEl, `brightness(${1 + gloed * 1.3}) sepia(${gloed * 0.6}) saturate(${1 + gloed})`);
           // Gouden stralen achter het sterrenbeeld, en een gloed om haar heen.
           w.achter(() => goudstralen(w, T, t, gloed));
-          const g = c.createRadialGradient(T.x, T.y, 4, T.x, T.y, 120);
-          g.addColorStop(0, `rgba(255,240,200,${0.5 * gloed})`);
-          g.addColorStop(1, "rgba(255,210,120,0)");
-          rond(c, g, T.x, T.y, 120);
+          optellen(c, () => lichtvlek(c, T.x, T.y, 210, "255,206,120", 0.75 * gloed));
           if (gloed > 0.3 && w.om("stof", 0.08)) {
             const [x, y] = naar(Math.random() * 6.28, 30 + Math.random() * 60);
             w.vonk(x, y, { n: 1, kleur: GOUD, kracht: 14, leven: 1.6, maat: 2 });
@@ -2184,10 +3238,7 @@ const AVONTUREN = {
           for (const [i, u] of [[0, 8.6], [1, 10.5], [2, 12.4]]) if (w.eens(`o${i}`, u)) w.tekst("OOOH TRINITY", kring[i].x + 30, kring[i].y - 44 * s, 12, "#FFE9A8");
           // Haar zegen: een gouden golf over de hele hemel, die elk hemellichaam even laat oplichten.
           const golf = (t - zegen) * 330;
-          if (golf > 0 && golf < Math.hypot(W, H) + 200) {
-            w.boog(T.x, T.y, golf, `rgba(255,226,150,${0.75 * (1 - golf / (Math.hypot(W, H) + 200))})`, 7);
-            w.boog(T.x, T.y, golf * 0.93, `rgba(255,255,255,${0.35 * (1 - golf / (Math.hypot(W, H) + 200))})`, 2);
-          }
+          if (golf > 0 && golf < Math.hypot(W, H) + 200) w.goudgolf(T, golf, 1 - golf / (Math.hypot(W, H) + 200), t);
           if (w.eens("zegen", zegen)) w.vonk(T.x, T.y, { n: 80, kleur: GOUD, kracht: 190, leven: 2.6, maat: 3 });
           if (golf > 0) for (const p of w.lichamen) {
             const v = (golf - Math.hypot(p.sx - T.x, p.sy - T.y)) / 330;
@@ -2207,28 +3258,42 @@ TEKEN.kanon = (c, t, a = {}) => {
   c.save();
   c.translate(0, -5);
   c.rotate(a.richt ?? -0.8);
-  veeg(c, "#8C98B2", "M-4 -4 L15 -3 L15 3 L-4 4Z");
-  veeg(c, "#C9D2E3", "M12 -4 L18 -4 L18 4 L12 4Z");
+  romp(c, "#8794B2", "M-4 -3.8 L15 -2.7 L15 2.7 L-4 3.8Z", 6, 5, 0);
+  romp(c, "#B7C3DA", "M12 -3.9 L18.4 -3.9 L18.4 3.9 L12 3.9Z", 5, 15, 0);
+  rond(c, "#0A0E1C", 18.4, 0, 0.9, 2.5);
+  for (const x of [2, 7]) streep(c, "rgba(10,14,34,.5)", 0.7, [x, -3.2], [x, 3.2]);
   c.restore();
-  veeg(c, "#5B6785", "M-9 3 Q-8 -8 0 -8 Q8 -8 9 3Z");
-  rond(c, "#FF5A6A", 0, -3, 2);
+  bolrond(c, "#56627F", 0, 0, 9.4, 8);
+  romp(c, "#3A4562", "M-10 3.4 L-9 1 L9 1 L10 3.4Z", 6, 0, 2);
+  straks(c, (c) => lampje(c, 0, -3, 1.4, "255,80,90", 0.6 + 0.4 * Math.sin(t * 4)));
 };
 TEKEN.wittevlag = (c, t) => {
-  const g = Math.sin(t * 6) * 2;
-  streep(c, "#C98D1B", 1.6, [0, 6], [0, -20]);
-  veeg(c, "#FFFFFF", `M0 -20 Q7 ${-23 + g} 16 ${-20 + g} L16 ${-10 + g} Q7 ${-13 + g} 0 -10Z`);
+  buisje(c, "#A9743A", 1.7, [0, 6], [0, -20]);
+  for (let i = 0; i < 12; i++) {
+    const g = Math.sin(t * 6 - i * 0.62) * i * 0.2, l = 0.5 + 0.5 * Math.cos(t * 6 - i * 0.62);
+    c.fillStyle = `rgb(${mengrgb([150, 162, 196], [255, 255, 255], l).join()})`;
+    c.fillRect(i * 1.35, -20 + g, 1.6, 10);
+  }
 };
 TEKEN.robot = (c, t, a = {}) => {
   TEKEN.satelliet(c, t);
   const b = a.boos || 0;
   if (b < 0.05) return;
   // Een rood oog en twee tangen: de satelliet doet niet meer wat hij moet.
-  rond(c, `rgba(255,70,80,${0.25 * b})`, 0, 0, 15);
-  rond(c, "#2A0A12", 0, 0, 5 * b);
-  rond(c, "#FF4B5A", Math.sin(t * 2.2) * 1.8, 0, 2.6 * b);
-  for (const k of [-1, 1]) streep(c, "#C9D2E3", 1.8, [k * 4, 7], [k * (8 + Math.sin(t * 7) * 2), 14 * b + 2], [k * 4, 17 * b + 2]);
+  for (const k of [-1, 1]) {
+    const h = [k * (8.6 + Math.sin(t * 7) * 1.6), 14 * b + 2];
+    buisje(c, "#AEBAD4", 1.9, [k * 4, 7], h);
+    buisje(c, "#D5DDEE", 1.3, h, [k * 9.6, 17.4 * b + 2]);
+    buisje(c, "#D5DDEE", 1.3, h, [k * 5, 16.6 * b + 2]);
+  }
+  bolrond(c, "#3A4562", 0, 0, 5.6 * b);
+  rond(c, "#12060C", 0, 0, 4.2 * b);
+  straks(c, (c) => {
+    const x = Math.sin(t * 2.2) * 1.8;
+    lichtvlek(c, x, 0, 15, "255,50,60", 0.75 * b);
+    lampje(c, x, 0, 1.9 * b, "255,60,66", b);
+  });
 };
-
 const OORLOGKREET = ["AANVAL!", "VUUR!", "HELP!", "WIE SCHOOT ER?", "MIJN SCHIP!", "NIET OP MIJ!", "VERKEERDE PLANEET!", "MAMA!", "NOG EEN KEER!", "WEGWEZEN!"];
 // Wanneer de oorlog begint, alles bevriest, Trinity herstelt, iedereen bij haar is, en het uit is.
 const OT = { stil: 30, golf: 34, kring: 43, blij: 52.5, weg: 56.5, eind: 62 };
@@ -2260,7 +3325,11 @@ function oorlog(w, V) {
     O.schepen.push(a);
     return a;
   };
-  O.knal = (x, y, n = 12, kleur = VUUR) => w.vonk(x, y, { n: klein ? Math.ceil(n / 2) : n, kleur, kracht: 75, leven: 0.8 });
+  O.knal = (x, y, n = 12, kleur = VUUR) => {
+    // Vuur wordt een echte explosie, zolang er niet te veel tegelijk zijn.
+    if (kleur.includes(VUUR[1]) && w.knallen.length < (klein ? 7 : 14)) w.knal(x, y, 0.2 + n * 0.018);
+    w.vonk(x, y, { n: klein ? Math.ceil(n / 2) : n, kleur, kracht: 75, leven: 0.8 });
+  };
   O.roep = (tekst, x, y, maat = 12, kleur = "#FF8A94") => w.tekst(tekst, klem(x, 50, W - 50), Math.max(24, y), maat, kleur);
   O.schiet = (x, y, doel, kleur = "#FF5A6A", snel = 340) => {
     if (O.kogels.length > (klein ? 24 : 60)) return;
@@ -2387,9 +3456,7 @@ function oorlog(w, V) {
         w.zet(k.x, k.y, "bloem", { hoek: Math.sin(t * 2 + k.vx) * 0.6, schaal: 0.95 });
         c.globalAlpha = 0.92;
       } else {
-        const v = Math.hypot(k.vx, k.vy), lx = (k.vx / v) * 8, ly = (k.vy / v) * 8;
-        streep(c, k.kleur, 3.2, [k.x - lx, k.y - ly], [k.x, k.y]);
-        streep(c, "#FFF1D0", 1.2, [k.x - lx * 0.4, k.y - ly * 0.4], [k.x, k.y]);
+        w.schicht(k.x, k.y, Math.atan2(k.vy, k.vx), 1, k.kleur);
       }
     }
   };
@@ -2436,10 +3503,16 @@ function oorlog(w, V) {
     }
     if (w.eens("bevries", OT.stil)) {
       for (const v of w.vonken) v.vast = true;
+      for (const v of w.knallen) v.vast = true;
       for (const a of O.schepen) a.reis = null;
       plaatsen();
     }
     // Bevroren rook en vuur wordt sterrenstof zodra de golf er is.
+    if (straal > 0) w.knallen = w.knallen.filter((v) => {
+      if (!golf(v.x, v.y)) return true;
+      w.vonk(v.x, v.y, { n: 12, kleur: GOUD, kracht: 40, leven: 1.4, maat: 2.4 });
+      return false;
+    });
     if (straal > 0) for (const v of w.vonken) if (v.vast && golf(v.x, v.y)) Object.assign(v, { vast: false, t: 0, leven: 0.9 + Math.random(), kleur: een(GOUD), rook: false, vx: (Math.random() - 0.5) * 30, vy: 12 + Math.random() * 20, tekst: null, maat: 2.4 });
     for (const l of lijven) {
       if (l.heel == null && straal > 0 && golf(l.p.sx, l.p.sy)) {
@@ -2469,8 +3542,8 @@ function oorlog(w, V) {
       const [x, y] = O.plek(l), r = l.p.r * z;
       if (l.kanon) w.zet(x, y - r + 3 + (1 - l.kanon) * 12, "kanon", { richt: l.richt, schaal: l.kanon * klem(z, 0.6, 1.3) });
       const sinds = t - (l.geraakt ?? -9);
-      if (l.schade < 0.35 && sinds < 0.5 && t < OT.stil) w.boog(x, y, r + 9, `rgba(143,228,255,${0.8 * (1 - sinds / 0.5)})`, 2);
-      if (t < OT.stil && l.schade > 0.3 && w.om(`r${l.p.id}`, klein ? 0.3 : 0.18)) w.vonk(x + (Math.random() - 0.5) * r, y - r * 0.4, { n: 1, kleur: l.schade > 0.7 && Math.random() < 0.5 ? VUUR : ROOK, kracht: 14, leven: 1.7, maat: 5, rook: true });
+      if (l.schade < 0.35 && sinds < 0.5 && t < OT.stil) w.schild(x, y, r + 9, 1 - sinds / 0.5);
+      if (t < OT.stil && l.schade > 0.3 && w.om(`r${l.p.id}`, klein ? 0.34 : 0.2)) w.vonk(x + (Math.random() - 0.5) * r, y - r * 0.4, { n: 1, kleur: l.schade > 0.7 && Math.random() < 0.5 ? VUUR : ROOK, kracht: 14, leven: 1.9, maat: 5, rook: true });
     }
 
     kogels(t, dt, golf);
@@ -2502,8 +3575,8 @@ function oorlog(w, V) {
       const basis = { kant, hoek, schaal: (a.krimp ?? 1) * (a.maat ?? 1), ...(t >= OT.stil && a.heel == null ? { t: OT.stil } : {}) };
       const buiging = buig * 0.55 * Math.sign(kant || 1);
       if (V.schip?.(O, a, t, basis, { x, y, armen, buig, blij })) continue;
-      if (a.wat === "jager") w.zet(x, y, (q) => teken3d(q, KOMEETJAGER, a.heel == null ? klem((a.vy || 0) / 120, -1, 1) : 0, 0.22, 0.55), { ...basis, hoek: hoek + buiging });
-      else if (a.wat === "vlinder") w.zet(x, y, (q) => teken3d(q, nachtvlinder(a.heel == null ? 0.3 : glad(fase(t, OT.kring, OT.kring + 2))), 0, 0.28, 0.42), { ...basis, hoek: hoek + buiging * 0.6, schaal: basis.schaal * 1.1 });
+      if (a.wat === "jager") w.zet(x, y, (q) => teken3d(q, KOMEETJAGER, a.heel == null ? klem((a.vy || 0) / 120, -1, 1) : 0, 0.2, -0.62), { ...basis, maat: 32, hoek: hoek + buiging });
+      else if (a.wat === "vlinder") w.zet(x, y, (q) => teken3d(q, nachtvlinder(a.heel == null ? 0.3 : glad(fase(t, OT.kring, OT.kring + 2))), 0, 0.28, 0.42), { ...basis, maat: 74, hoek: hoek + buiging * 0.6, schaal: basis.schaal * 1.1 });
       else if (a.wat === "scooter" && a.heel != null && t > a.heel + 0.6) w.zet(x, y, "alien", { ...basis, boos: a.boos, armen, buig: buig * 1.25, zwaai: blij });
       else if (a.wat === "alien") w.zet(x, y, "alien", { ...basis, boos: a.boos, zit: a.zit && a.heel == null, vuist: a.heel == null && t < OT.stil, armen, buig: buig * 1.25, zwaai: blij });
       else if (a.wat === "astronaut") {
@@ -2528,16 +3601,11 @@ function oorlog(w, V) {
     }
     w.eigen(w.trinityEl, `brightness(${(1 + gloed * 1.3).toFixed(2)}) sepia(${(gloed * 0.6).toFixed(2)}) saturate(${(1 + gloed).toFixed(2)})`);
     if (gloed) {
-      const g = c.createRadialGradient(T.x, T.y, 4, T.x, T.y, 125);
-      g.addColorStop(0, `rgba(255,240,200,${0.5 * gloed})`);
-      g.addColorStop(1, "rgba(255,210,120,0)");
-      rond(c, g, T.x, T.y, 125);
+      optellen(c, () => lichtvlek(c, T.x, T.y, 215, "255,206,120", 0.75 * gloed));
       if (w.om("goudstof", 0.1)) w.vonk(T.x + (Math.random() - 0.5) * 120, T.y + (Math.random() - 0.5) * 90, { n: 1, kleur: GOUD, kracht: 14, leven: 1.6, maat: 2 });
     }
     if (straal > 0 && straal < ver + 60) {
-      const f = 1 - straal / (ver + 60);
-      w.boog(T.x, T.y, straal, `rgba(255,226,150,${0.35 + 0.5 * f})`, 9);
-      w.boog(T.x, T.y, straal * 0.95, `rgba(255,255,255,${0.15 + 0.3 * f})`, 2.5);
+      w.goudgolf(T, straal, 0.45 + 0.55 * (1 - straal / (ver + 60)), t);
     }
     for (const [i, u] of [[0, OT.kring + 1.6], [1, OT.kring + 5.2]]) {
       const a = O.schepen.filter((q) => q.slot)[i * 2];
@@ -2701,9 +3769,10 @@ const OORLOGEN = {
           const q = (j / 11) * f;
           return [tussen(x0, x1, q) + Math.sin(q * 7 + tt * 3 + i) * 16 * (1 - q), tussen(y0, y1, q) + Math.sin(q * 5 + tt * 2) * 12];
         });
-        streep(O.w.c, "#6E43B5", 13, ...P);
-        streep(O.w.c, "#9A6BE6", 7, ...P);
-        O.w.boog(x1, y1, (l.p.r * O.zoom() + 3) * f, "#8A5BD6", 6 * f);
+        buisje(O.w.c, "#7443BE", 15, ...P);
+        for (const [j, q] of P.entries()) if (j % 2) rond(O.w.c, "rgba(232,200,255,.5)", q[0] + 1.5, q[1] + 2.5, 2.4 * (1 - j / 16));
+        const r = (l.p.r * O.zoom() + 4) * f;
+        buisje(O.w.c, "#7443BE", 7 * f, ...Array.from({ length: 22 }, (_, j) => [x1 + Math.cos(j * 0.262 + i) * r, y1 + Math.sin(j * 0.262 + i) * r * 0.94]));
       });
     },
     schip: (O, a, t) => {
@@ -2866,8 +3935,10 @@ const OORLOGEN = {
         // Een bliksemschicht uit de lucht.
         const P = Array.from({ length: 8 }, (_, i) => [a.x + (i === 7 ? 0 : Math.sin(i * 5.3) * 16), tussen(-10, a.y - 12, i / 7)]);
         w.c.globalAlpha = 0.92 * (1 - fase(t, 2.8, 3.2));
-        streep(w.c, "#AEE9FF", 5, ...P);
-        streep(w.c, "#fff", 2, ...P);
+        optellen(w.c, () => {
+          for (const [k, b] of [["rgba(90,170,255,.16)", 22], ["rgba(130,200,255,.35)", 9], ["rgba(190,232,255,.8)", 3.4], ["#fff", 1.4]]) streep(w.c, k, b, ...P);
+          lichtvlek(w.c, a.x, a.y - 12, 90, "150,210,255", 0.8);
+        });
         w.c.globalAlpha = 0.92;
       }
       for (const [u, q, m] of [[2.7, "BZZZT!", 18], [3.6, "SYSTEEM… START…", 12], [4.6, "ALLES OPRUIMEN.", 17]]) if (w.eens(`q${u}`, u)) O.roep(q, a.x, a.y - 32, m, u < 3 ? "#AEE9FF" : "#FF8A94");
@@ -2892,9 +3963,11 @@ const OORLOGEN = {
       const { w } = O, c = w.c;
       if (t < OT.golf) for (const l of O.lasers || []) {
         const f = Math.sin(fase(Math.min(t, OT.stil), l.t0, l.t0 + 0.9) * Math.PI), [x, y] = l.doel.p ? O.plek(l.doel) : [l.doel.x, l.doel.y];
-        c.globalAlpha = 0.85 * f;
-        streep(c, "rgba(255,70,80,.5)", 7 * f, [l.a.x, l.a.y], [x, y]);
-        streep(c, "#FFD0D4", 2 * f, [l.a.x, l.a.y], [x, y]);
+        c.globalAlpha = 0.9 * f;
+        optellen(c, () => {
+          for (const [k, b] of [["rgba(255,40,60,.12)", 20], ["rgba(255,60,76,.3)", 9], ["rgba(255,120,130,.75)", 3.6], ["#FFF0F0", 1.4]]) streep(c, k, b * f + 0.2, [l.a.x, l.a.y], [x, y]);
+          lichtvlek(c, x, y, 34, "255,90,80", 0.85);
+        });
         c.globalAlpha = 0.92;
       }
     },
@@ -2906,6 +3979,31 @@ const OORLOGEN = {
   },
 };
 for (const [k, V] of Object.entries(OORLOGEN)) AVONTUREN[k] = { naam: V.naam, nodig: V.nodig || "", zeldzaam: true, scherm: true, schieten: true, oorlog: true, maak: (w) => (V.kan && !V.kan(w) ? null : oorlog(w, V)) };
+// ---- arcade: scènes in de stijl van een oud spel. Ze staan in een eigen bestand, dat pas laadt als er een nodig is.
+const ARCADE_LIJST = [
+  ["arcade_rotsen", "Rotsenveld", true],
+  ["arcade_vloot", "De vloot zakt", true],
+  ["arcade_happer", "Happer in het doolhof"],
+  ["arcade_slang", "Lichtslang"],
+  ["arcade_pong", "Planetenpingpong"],
+  ["arcade_muur", "Muur van sterren"],
+  ["arcade_blokken", "Vallende blokken"],
+  ["arcade_lander", "Maanlanding"],
+  ["arcade_baas", "Eindbaas", true],
+  ["arcade_over", "Game over"],
+  ["arcade_straal", "Straal opladen", true],
+  ["arcade_vuurkracht", "Volle vuurkracht", true],
+  ["arcade_robot", "Robot op de lijnen", true],
+  ["arcade_race", "Zweefrace"],
+];
+let ARCADE = null, _arcadeLaadt = null;
+const arcadeLaden = () => (_arcadeLaadt ||= import(`./arcade.js${new URL(import.meta.url).search}`)
+  .then((m) => (ARCADE = m.maakArcade({ TAU, klem, fase, glad, tussen, toeval, husselen, doekje, wolkenruis, perPunt, rgbVan, mengrgb, lichtvlek, optellen, sprankel, V })))
+  .catch((fout) => {
+    _arcadeLaadt = null;
+    throw fout;
+  }));
+for (const [k, naam, schieten] of ARCADE_LIJST) AVONTUREN[k] = { naam, nodig: "", scherm: true, arcade: true, schieten: !!schieten, maak: (w) => ARCADE?.[k]?.(w) || null };
 const TAFEREEL = { ...BEZOEKERS, ...ONTMOETINGEN, ...EASTEREGG, ...Object.fromEntries(Object.entries(AVONTUREN).map(([k, x]) => [k, x.maak])) };
 const BEZOEKNAAM = [["astronaut", "Astronaut"], ["shuttle", "Spaceshuttle"], ["satelliet", "Satelliet"], ["ufo", "Ufo"], ["scooter", "Vriendelijke alien"], ["roodjes", "Boze aliens"], ["inktvis", "Inktvis"], ["wacht", "Ruimtewacht"], ["vlinder", "Nachtvlinder"], ["jagers", "Komeetjagers"]];
 const ONTMOETNAAM = [["redding", "Astronaut gered"], ["bescherming", "De Nachtvlinder beschermd"], ["satellietjacht", "Satellietjacht"], ["lift", "SOS: een lift"], ["plagen", "SOS: geplaagd"], ["bijdraaien", "Boze alien draait bij"], ["ontvoering", "Satelliet ontvoerd"], ["zwaaien", "Zwaaien naar elkaar"], ["vuurwerk", "Vuurwerk"]];
@@ -2950,6 +4048,7 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .meer{display:contents}
 .passend{display:none;position:absolute;left:14px;bottom:14px;z-index:3;background:rgba(12,21,48,.9)}
 .gezoomd .passend{display:inline-flex}
+.bedekt .passend{visibility:hidden}
 .kiesbalk.aan{display:flex;position:absolute;left:12px;right:12px;top:12px;z-index:4;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:12px;background:#14110A;border:1px solid #5A4416;color:#FFE2A0;font-size:14px}
 .la{padding:14px;border-radius:16px;background:var(--paneel);border:1px solid var(--rand);display:flex;flex-direction:column;gap:12px;overflow:auto;max-height:calc(100vh - 110px)}
 .la .kopje{font-size:12px;font-weight:600;margin-bottom:6px}
@@ -2961,29 +4060,27 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .ik.ster{width:5px;height:5px;margin:0 3.5px;background:#fff;box-shadow:0 0 6px 2px rgba(190,225,255,.9);flex:0 0 5px}
 .ik.nevel{width:24px;height:16px;flex:0 0 24px;margin:0 -4px 0 -6px;border-radius:0;background-size:cover;background-position:center}
 .ik.sat{border-radius:2px;width:12px;height:6px;background:linear-gradient(90deg,#5E9BEA 30%,#CFE3FF 30% 70%,#5E9BEA 70%)}
-.hemel{flex:999 1 300px;min-width:0;position:relative;border-radius:20px;border:1px solid var(--rand);overflow:hidden;background:#070D1F;min-height:560px}
+.hemel{flex:999 1 300px;min-width:0;position:relative;border-radius:20px;border:1px solid var(--rand);overflow:hidden;background:radial-gradient(120% 90% at 30% 10%,#0A1230,#050815 60%,#03050E);min-height:560px}
 .lagen{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .laag{position:absolute;left:0;top:0;height:100%;background-repeat:repeat}
-.l1{width:calc(100% + 200px);background-image:radial-gradient(1px 1px at 30px 40px,#fff,transparent),radial-gradient(1px 1px at 120px 150px,#cfe3ff,transparent),radial-gradient(1px 1px at 170px 80px,#fff,transparent);background-size:200px 200px;opacity:.45}
-.l2{width:calc(100% + 320px);background-image:radial-gradient(1.2px 1.2px at 60px 90px,#fff,transparent),radial-gradient(1.2px 1.2px at 250px 260px,#dbe9ff,transparent),radial-gradient(1px 1px at 180px 30px,#fff,transparent);background-size:320px 320px;opacity:.7}
-.l3{width:calc(100% + 480px);background-image:radial-gradient(1.8px 1.8px at 90px 140px,#fff,transparent),radial-gradient(1.6px 1.6px at 380px 330px,#e6f0ff,transparent);background-size:480px 480px;opacity:.9}
-@keyframes d1{to{transform:translate3d(-200px,0,0)}}@keyframes d2{to{transform:translate3d(-320px,0,0)}}@keyframes d3{to{transform:translate3d(-480px,0,0)}}
-.drift .l1{animation:d1 240s linear infinite}.drift .l2{animation:d2 300s linear infinite}.drift .l3{animation:d3 360s linear infinite}
-.drift.vlug .l1{animation-duration:80s}.drift.vlug .l2{animation-duration:100s}.drift.vlug .l3{animation-duration:120s}
-.wolk{position:absolute;border-radius:50%}
-@keyframes adem{0%,100%{opacity:.5;transform:scale(1)}50%{opacity:1;transform:scale(1.08)}}
-.adem .wolk{animation:adem 20s ease-in-out infinite}
-.vallend{display:none;position:absolute;right:60px;top:60px;width:130px;height:2px;border-radius:2px;background:linear-gradient(90deg,#fff,rgba(190,225,255,0));transform-origin:left center;opacity:0}
+.l1{width:calc(100% + 600px);opacity:.75}.l2{width:calc(100% + 800px);opacity:.85}.l3{width:calc(100% + 1000px)}
+@keyframes d1{to{transform:translate3d(-600px,0,0)}}@keyframes d2{to{transform:translate3d(-800px,0,0)}}@keyframes d3{to{transform:translate3d(-1000px,0,0)}}
+.drift .l1{animation:d1 720s linear infinite}.drift .l2{animation:d2 750s linear infinite}.drift .l3{animation:d3 750s linear infinite}
+.drift.vlug .l1{animation-duration:240s}.drift.vlug .l2{animation-duration:250s}.drift.vlug .l3{animation-duration:250s}
+.wolk{position:absolute;inset:-6%;opacity:.8}.wolk canvas{display:block;width:100%;height:100%}
+.w2{opacity:.55}
+@keyframes adem{0%,100%{opacity:.62;transform:scale(1)}50%{opacity:.95;transform:scale(1.05) translate(-1%,.6%)}}
+@keyframes adem2{0%,100%{opacity:.6;transform:scale(1.05)}50%{opacity:.3;transform:scale(1) translate(1.2%,-.8%)}}
+.adem .w1{animation:adem 26s ease-in-out infinite}.adem .w2{animation:adem2 21s ease-in-out infinite}
+.rand{position:absolute;inset:0;background:radial-gradient(75% 75% at 50% 48%,transparent 55%,rgba(0,0,8,.55))}
+.vallend{display:none;position:absolute;right:60px;top:60px;width:150px;height:2px;border-radius:2px;background:radial-gradient(9px 5px at 3px 50%,#fff,rgba(190,225,255,.5) 40%,transparent),linear-gradient(90deg,#fff,rgba(150,200,255,.5) 25%,rgba(120,170,255,0));transform-origin:left center;opacity:0}
 @keyframes val{0%{transform:translate3d(0,0,0) rotate(-24deg);opacity:0}1%{opacity:1}6%{transform:translate3d(-300px,135px,0) rotate(-24deg);opacity:0}100%{opacity:0}}
 .valt .vallend{display:block;animation:val 60s linear infinite;animation-delay:8s}
-.tw{position:absolute;width:2px;height:2px;border-radius:50%;background:#fff}
-@keyframes twinkel{0%,100%{opacity:.25}50%{opacity:1}}
+.tw{position:absolute;width:30px;height:30px;margin:-15px;background-size:contain;opacity:.6}
+@keyframes twinkel{0%,100%{opacity:.18;transform:scale(.7)}50%{opacity:1;transform:scale(1)}}
 .twinkel .tw{animation:twinkel 3.2s ease-in-out infinite}
 .trinity{position:absolute;right:26px;bottom:6px;width:160px;height:160px;transform:rotate(-18deg) scaleY(.5);pointer-events:none}
-.trinity .waas{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(186,164,255,.18),rgba(112,162,255,.07) 45%,transparent 70%)}
-.trinity .armen{position:absolute;inset:0}
-.trinity .armen i{position:absolute;border-radius:50%}
-.trinity .kern{position:absolute;left:66px;top:66px;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle,#FFFAF0,rgba(255,238,214,.85) 25%,rgba(255,198,146,.35) 55%,transparent 72%);box-shadow:0 0 18px 6px rgba(255,220,180,.32)}
+.trinity .armen{position:absolute;inset:-18px;width:196px;height:196px;filter:brightness(1.25)}
 @keyframes draai{to{transform:rotate(-360deg)}}
 .draait .trinity .armen{animation:draai 90s linear infinite}
 .trinitynaam{position:absolute;right:46px;bottom:8px;font-size:11px;letter-spacing:3px;color:#8EA3CC;pointer-events:none}
@@ -3021,7 +4118,7 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .leeg{padding:24px;color:var(--zacht);font-size:14px}
 @media (min-width:900px){.kop{flex-wrap:nowrap}.tabs{flex:0 1 auto;min-width:0}.titel,.kop label,.kop .knop{flex:0 0 auto}.ruimte{flex:1 1 0}}
 @media (max-width:1250px){.app{padding:12px 14px 14px}.kop{gap:10px 12px}.titel .sub,.kop .lbl{display:none}.titel h1{font-size:19px}.tab{padding:0 11px}.lavel{flex-basis:170px}.la{padding:12px}.knop{padding:0 13px}}
-@media (prefers-reduced-motion:reduce){.rm .laag,.rm .wolk,.rm .vallend,.rm .tw,.rm .armen,.rm .route,.rm .lichaam *{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.rm .laag,.rm .wolk,.rm .vallend,.rm .tw,.rm .armen,.rm .route,.rm .pulsen i,.rm .lichaam *{animation:none!important}}
 .scroller{position:absolute;inset:0;overflow:auto;outline:none;touch-action:none;cursor:grab}
 .scroller:active{cursor:grabbing}
 .gezoomd .scroller{overflow:hidden}
@@ -3030,11 +4127,16 @@ textarea.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace
 .sbnaam{position:absolute;left:24px;top:18px;font-size:32px;letter-spacing:10px;color:rgba(214,228,255,.28);pointer-events:none;text-transform:uppercase}
 .sbtijd{position:absolute;left:26px;top:58px;font-size:12px;letter-spacing:1px;color:#7F95C2;pointer-events:none}
 svg.lijnen{position:absolute;left:0;top:0;overflow:visible}
-.lijn{fill:none;stroke:#9CC4F5;stroke-width:1.3;stroke-opacity:.55;pointer-events:none}
+.lijn{fill:none;stroke:#A9C6FF;stroke-width:1.1;stroke-opacity:.5;pointer-events:none}
+.lijngloed{fill:none;stroke:#6E98FF;stroke-width:5;stroke-opacity:.09;pointer-events:none}
+.pulsen{position:absolute;left:0;top:0;pointer-events:none;display:none}.lichtjes .pulsen{display:block}.sleept .pulsen,.proefaan .pulsen{display:none}
+.pulsen span{position:absolute;width:0;height:0}
+.pulsen i{position:absolute;left:-9px;top:-3px;width:18px;height:6px;border-radius:50%;background:radial-gradient(closest-side,#fff,rgba(160,196,255,.55) 35%,transparent);animation:puls 6s linear infinite}
+@keyframes puls{0%{transform:translateX(0);opacity:0}25%,70%{opacity:.9}100%{transform:translateX(var(--l));opacity:0}}
 .lijn.gekozen{stroke:#FFFFFF;stroke-opacity:.95;stroke-width:2}
 .raak{fill:none;stroke:transparent;stroke-width:14;cursor:pointer;pointer-events:stroke}
 .als{font-size:11px;fill:#C9B8FF;pointer-events:none}
-.proefaan .lijn{stroke-opacity:.18}
+.proefaan .lijn{stroke-opacity:.18}.proefaan .lijngloed{stroke-opacity:.03}
 .route{pointer-events:none;fill:none;stroke:#FFE2A0;stroke-width:2.2;stroke-dasharray:2 9;stroke-linecap:round;stroke-linejoin:round}
 .routegloed{pointer-events:none;fill:none;stroke:#FFD27A;stroke-width:7;stroke-opacity:.16;stroke-linejoin:round;stroke-linecap:round}
 @keyframes loop{to{stroke-dashoffset:-44}}
@@ -3045,39 +4147,18 @@ svg.lijnen{position:absolute;left:0;top:0;overflow:visible}
 .lichaam.gekozen{outline:2px solid var(--ijs);outline-offset:4px;border-radius:50%}
 .proefaan .lichaam{opacity:.45}
 .proefaan .lichaam.oproute{opacity:1}
-.proefaan .lichaam.oproute>svg{filter:drop-shadow(0 0 6px rgba(255,214,130,.95)) drop-shadow(0 0 16px rgba(255,190,90,.5))!important}
+.proefaan .lichaam.oproute>.lijf{filter:drop-shadow(0 0 6px rgba(255,214,130,.95)) drop-shadow(0 0 16px rgba(255,190,90,.5))!important}
 .haak{position:absolute;right:-12px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:#0F1A38;border:1.5px solid var(--ijs);opacity:0;cursor:crosshair}
 .lichaam:hover .haak,.lichaam.gekozen .haak{opacity:1}
-.zon{width:64px;height:64px}
-.zon .bol{width:42px;height:42px;border-radius:50%;background:radial-gradient(circle at 38% 35%,#FFF6D8,#FFC75C 45%,#E07B22 80%);box-shadow:0 0 26px 10px rgba(255,186,84,.45),0 0 70px 26px rgba(255,150,60,.18)}
-.zon.maan .bol{background:radial-gradient(circle at 38% 35%,#F4F7FF,#C9D6F2 50%,#7F95C2 85%);box-shadow:0 0 22px 8px rgba(190,210,255,.35)}
+.lijf{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+.zon{width:64px;height:64px}.planeet{width:56px;height:56px}.satelliet{width:72px;height:48px}.satelliet.supernova{width:62px;height:62px}
+.ster{width:32px;height:32px}.ster.straal,.ster.pulsar{width:46px;height:46px}.ster.komeet{width:56px;height:32px}.ster.hoop{width:36px;height:36px}
 .zon .naam{color:#FFE2A0;font-weight:500}
 .planeet .naam{font-weight:500}
 svg{overflow:visible}
-.schuif,.schuif-l,.baan,.kantel,.stralen,.staart,.spaken,.wervel{transform-box:view-box}
-.baan{transform-origin:28px 28px}.kantel{transform-origin:28px 28px}
-@keyframes schuif{to{transform:translateX(-30px)}}@keyframes schuifl{to{transform:translateX(-38px)}}@keyframes baan{to{transform:rotate(360deg)}}
-@keyframes kantel{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
-.anim-pl .schuif{animation:schuif 7s linear infinite}.anim-pl .schuif-l{animation:schuifl 16s linear infinite}
-.anim-pl .baan{animation:baan 10s linear infinite}.anim-pl .kantel{animation:kantel 12s ease-in-out infinite}
-.stralen,.spaken{transform-origin:0 0}
-@keyframes fonkel{0%,100%{transform:scale(.78);opacity:.75}50%{transform:scale(1.12);opacity:1}}
-@keyframes draaiz{to{transform:rotate(360deg)}}
-@keyframes golf{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.6);opacity:0}}
-@keyframes flakker{0%,100%{opacity:.75}50%{opacity:1}}
-@keyframes twinkel2{0%,100%{opacity:.35}50%{opacity:1}}
-.golf{transform-box:fill-box;transform-origin:center}
-.anim-fk .fonkel .stralen{animation:fonkel 3.2s ease-in-out infinite}
-.anim-fk .straal .stralen{animation:draaiz 48s linear infinite}
-.anim-fk .pulsar .stralen{animation:draaiz 3s linear infinite}
-.anim-fk .pulsar .golf{animation:golf 2.4s ease-out infinite}
-.anim-fk .komeet .staart{animation:flakker 1.7s ease-in-out infinite}
-.anim-fk .hoop circle{animation:twinkel2 2.6s ease-in-out infinite}
-.anim-ei .supernova .golf{animation:golf 2.6s ease-out infinite}
-.anim-ei .supernova .spaken{animation:draaiz 60s linear infinite}
-@keyframes wervel{to{stroke-dashoffset:-48}}
-.anim-ei .zwart_gat .wervel{animation:wervel 2.2s linear infinite}
 .bezoekers{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.speelknop{position:absolute;margin:0;padding:0;border:0;background:none;pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.speelknop:focus-visible{outline:3px solid #fff;outline-offset:5px}
 .zoeker{position:relative;flex:1;min-width:160px}
 .zoeker input{width:100%}
 .treffers{position:absolute;left:0;right:0;top:100%;z-index:5;margin-top:4px;border-radius:10px;background:#0F1A38;border:1px solid #2B3F73;max-height:260px;overflow:auto;display:none}
@@ -3266,6 +4347,21 @@ const EN = {
   "TOET!": "HONK!", "TUUT TUUT!": "BEEP BEEP!", "KIJK UIT!": "LOOK OUT!", "IK HAD VOORRANG!": "I HAD RIGHT OF WAY!", "MIJN BUMPER!": "MY BUMPER!", "RECHTS VLIEGEN!": "KEEP RIGHT!", "RIJBEWIJS?!": "LICENCE?!", "EVEN APPEN…": "JUST TEXTING…", "BOEM!": "BOOM!", "KLENG!": "CLANG!", "KRAK!": "CRACK!", "NA U": "AFTER YOU", "NEE, NA U": "NO, AFTER YOU", "IK STA EROP": "I INSIST", "SAMEN DAN?": "TOGETHER THEN?",
   "HOU JE VAST!": "HOLD ON!", "HET ZUIGT!": "IT SUCKS!", "MIJN KOFFIE!": "MY COFFEE!", "VOL GAS!": "FULL THROTTLE!", "HET WERKT NIET!": "IT'S NOT WORKING!", "LAAT LOS!": "LET GO!", "IK WORD EEN SLIERT!": "I'M SPAGHETTI!", "WIE HEEFT HEM GEVOERD?": "WHO FED IT?", "NIET VOEREN? ACH, ÉÉNTJE…": "DO NOT FEED? OH, JUST ONE…", "GROMMM…": "GRRROWL…", BOERP: "BURP", PARDON: "PARDON",
   "MENSEN GEVONDEN": "HUMANS FOUND", "UPDATE VERPLICHT": "UPDATE REQUIRED", "WEERSTAND IS ONLOGISCH": "RESISTANCE IS ILLOGICAL", "WACHTWOORD ONJUIST": "WRONG PASSWORD", "FOUT 404": "ERROR 404", "TREK DE STEKKER ERUIT!": "PULL THE PLUG!", "HEB JE HEM AL HERSTART?": "DID YOU TRY REBOOTING?", "PIEP PIEP": "BEEP BOOP", "BZZZT!": "BZZZT!", "SYSTEEM… START…": "SYSTEM… START…", "ALLES OPRUIMEN.": "CLEAN UP EVERYTHING.", "OPNIEUW OPGESTART": "REBOOTED", "HALLO WERELD ♥": "HELLO WORLD ♥",
+  // Instellingen en namen van de arcadescènes
+  Arcade: "Arcade", "Heel af en toe wordt de hemel even een oud spel: neonlijnen, pixels of 16-bit. Een tik op de hemel haalt het weg.": "Once in a while the sky turns into an old game: neon lines, pixels or 16-bit. A tap on the sky ends it.", "Lichtjes over de lijnen": "Lights along the lines", "Kleine lichtpunten lopen over de lijnen, in de richting van het verhaal.": "Small points of light run along the lines, in the direction of the story.", "De hemel beweegt alleen als dit paneel open is.": "The sky only moves while this panel is open.", "De arcadescènes konden niet laden. Ververs de pagina met Ctrl+F5.": "The arcade scenes could not load. Refresh the page with Ctrl+F5.", Rotsenveld: "Rock field", "De vloot zakt": "The fleet descends",
+  "Happer in het doolhof": "Muncher in the maze", Lichtslang: "Light snake", Planetenpingpong: "Planet ping-pong", "Muur van sterren": "Wall of stars", "Vallende blokken": "Falling blocks", Maanlanding: "Moon landing", Eindbaas: "Final boss", "Game over": "Game over",
+  "Straal opladen": "Charging the beam", "Volle vuurkracht": "Full firepower", "Robot op de lijnen": "Robot on the lines", Zweefrace: "Hover race",
+  // Arcade: wat er in beeld komt
+  "!": "!", "O.": "OH.", "EH…": "UH…", "OEI.": "UH-OH.", "JIJ REDT": "YOU SAVED", "TRINITY REDT": "TRINITY SAVED", "HET HEELAL!": "THE UNIVERSE!", ROTSENVELD: "ROCK FIELD",
+  "IK WOONDE DAAR!": "I LIVED THERE!", "EH… SORRY?": "UH… SORRY?", LICHTSLANG: "LIGHT SNAKE", LENGTE: "LENGTH", "DAT WAS IK ZELF.": "THAT WAS ME.", "ALLES WEER TERUG": "ALL PUT BACK", PLANETENPINGPONG: "PLANET PING-PONG", "ZON IN MIJN OGEN!": "SUN IN MY EYES!",
+  "UIT!": "OUT!", "TRINITY WINT.": "TRINITY WINS.", "ZOALS ALTIJD.": "AS ALWAYS.", MAANLANDING: "MOON LANDING", HOOGTE: "HEIGHT", DALING: "DESCENT", BRANDSTOF: "FUEL", "BRANDSTOF OP": "OUT OF FUEL",
+  "GELAND… ZO ONGEVEER": "LANDED… MORE OR LESS", "ÉÉN KLEINE STAP…": "ONE SMALL STEP…", "U STAAT HIER FOUT.": "YOU CAN'T PARK HERE.", "DAT WORDT EEN BON.": "THAT'S A TICKET.", "DE VLOOT ZAKT": "THE FLEET DESCENDS", "WIJ KOMEN VOOR DE KOFFIE": "WE CAME FOR THE COFFEE", "O. MET MELK?": "OH. WITH MILK?", "VOLGENDE!": "NEXT!",
+  HAPPER: "MUNCHER", HIK: "HIC", "BOERP!": "BURP!", "PARDON.": "PARDON ME.", "MUUR VAN STERREN": "WALL OF STARS", "GEVONDEN!": "FOUND YOU!", "VALLENDE BLOKKEN": "FALLING BLOCKS", "START!": "LIFT-OFF!",
+  "EH… DEZE HADDEN WE NOG OVER.": "UH… WE HAD THIS ONE LEFT.", EINDBAAS: "FINAL BOSS", "HA! TWEEDE BALK!": "HA! SECOND BAR!", "EN EEN DERDE.": "AND A THIRD.", "EN NOG EEN PAAR.": "AND A FEW MORE.", "SERIEUS?": "SERIOUSLY?", "TIK.": "TAP.", "DAT TELT NIET!": "THAT DOESN'T COUNT!",
+  "BEDANKT, TRINITY!": "THANKS, TRINITY!", STRAAL: "BEAM", NAUTILUS: "NAUTILUS", GEVAAR: "DANGER", "GEHAALD!": "MADE IT!", "VOLLE VUURKRACHT": "FULL FIREPOWER", VUURKRACHT: "FIREPOWER", "IS DIT NIET WAT VEEL?": "ISN'T THIS A BIT MUCH?",
+  "DIT STATION IS VERHUISD": "THIS STATION HAS MOVED", "NAAR HIERNAAST": "NEXT DOOR", "NU OPEN!": "NOW OPEN!", ROBOT: "ROBOT", "ROBOT OP DE LIJNEN": "ROBOT ON THE LINES", KABELMONSTER: "CABLE MONSTER", "DIT SCHIET NIET OP.": "THIS IS GOING NOWHERE.", "STEKKER ERUIT": "PLUG PULLED",
+  "STORING OPGELOST.": "FAULT FIXED.", "WIE DEED HET LICHT UIT?": "WHO TURNED OFF THE LIGHT?", "LAATSTE RONDE": "FINAL LAP", "RONDE 3/3": "LAP 3/3", PLAATS: "PLACE", ENERGIE: "ENERGY", "KM/U": "KM/H", ASTRONAUT: "ASTRONAUT",
+  "RODE SLEE": "RED SLED", "GROENE BUUR": "GREEN NEIGHBOUR", "ROZE BUUR": "PINK NEIGHBOUR",
 };
 const DAG_EN = { ma: "Mon", di: "Tue", wo: "Wed", do: "Thu", vr: "Fri", za: "Sat", zo: "Sun" };
 const dagenEn = (s) => s.replace(/\b(ma|di|wo|do|vr|za|zo)\b/g, (d) => DAG_EN[d]).replace("elke dag", "every day").replace("hele dag", "all day").replace(" t/m ", " to ");
@@ -3440,7 +4536,7 @@ class TrinitySterrenhemel extends HTMLElement {
 
   _bouw() {
     this._taal();
-    const tw = [[12, 22], [44, 70], [70, 30], [86, 58], [30, 84], [58, 48]]
+    const tw = [[12, 22], [44, 70], [70, 30], [86, 58], [30, 84], [58, 48], [22, 52], [92, 16]]
       .map(([x, y], i) => `<span class="tw" style="left:${x}%;top:${y}%;animation-delay:${(i * 0.6).toFixed(1)}s"></span>`)
       .join("");
     this.shadowRoot.innerHTML = `
@@ -3471,14 +4567,13 @@ class TrinitySterrenhemel extends HTMLElement {
           </div>
           <main class="hemel">
             <div class="lagen">
-              <div class="wolk" style="left:6%;top:18%;width:46%;height:58%;background:radial-gradient(ellipse at center,rgba(124,92,220,.26),transparent 68%)"></div>
-              <div class="wolk" style="left:52%;top:55%;width:42%;height:44%;background:radial-gradient(ellipse at center,rgba(32,150,170,.2),transparent 68%);animation-delay:-7s"></div>
-              <div class="wolk" style="left:50%;top:-6%;width:36%;height:40%;background:radial-gradient(ellipse at center,rgba(232,137,58,.15),transparent 68%);animation-delay:-13s"></div>
+              <div class="wolk w1"></div><div class="wolk w2"></div>
               <div class="laag l1"></div><div class="laag l2"></div><div class="laag l3"></div>
               ${tw}
               <div class="vallend"></div>
+              <div class="rand"></div>
               <div class="bezoekers"></div>
-              <div class="trinity"><span class="waas"></span><span class="armen">${stelsel()}</span><span class="kern"></span></div>
+              <div class="trinity"></div>
               <div class="trinitynaam">TRINITY</div>
             </div>
             <div class="scroller" tabindex="0"><div class="omhulsel"><div class="podium"></div></div></div>
@@ -3500,6 +4595,7 @@ class TrinitySterrenhemel extends HTMLElement {
         </footer>
       </div>`;
     this._zijOpen = !this._onthoud("zij_dicht");
+    this._dek();
     this._la();
     this._koppel();
     this._weergaveKlassen();
@@ -3528,6 +4624,19 @@ class TrinitySterrenhemel extends HTMLElement {
       <div class="uitleg">Sleep naar de hemel, of klik. Welke soort het precies is, kies je daarna bovenaan bij de gegevens. Verbind door vanaf het bolletje naast een hemellichaam te slepen.</div>
       <ul>${soorten}</ul>
       <div><div class="kopje" style="color:#FFD27A">Eigen</div>${eigen ? `<ul>${eigen}</ul>` : '<div class="klein">Een ster of planeet die je bewaart als eigen, staat hier.</div>'}</div>`;
+  }
+
+  // De achtergrond: nevels, drie lagen sterren en het stelsel van Trinity. Alles is één keer gerekend.
+  _dek() {
+    const r = this.shadowRoot;
+    r.querySelector(".w1").replaceChildren(nevelhemel(0));
+    r.querySelector(".w2").replaceChildren(nevelhemel(1));
+    for (const i of [0, 1, 2]) r.querySelector(`.l${i + 1}`).style.backgroundImage = `url(${sterrentegel(i).toDataURL()})`;
+    const flonker = `url(${glinster("206,222,255").toDataURL()})`;
+    r.querySelectorAll(".tw").forEach((el) => (el.style.backgroundImage = flonker));
+    const stelsel = stelselbeeld();
+    stelsel.className = "armen";
+    r.querySelector(".trinity").replaceChildren(stelsel);
   }
 
   // ------------------------------------------------------------------ indeling: telefoon en inklappen
@@ -3662,6 +4771,8 @@ class TrinitySterrenhemel extends HTMLElement {
   _bezoeker(soort) {
     if (!this.isConnected || !this.w.bezoekers || this._stilstand || document.visibilityState !== "visible") return;
     if (this.s.logboek || this._verkeer?.bezig) return;
+    // Ongeveer één op de acht: een scène in de stijl van een oud spel.
+    if (!soort && this.w.arcade && Math.random() < 1 / 8) soort = this._arcadekeus();
     if (!soort) {
       const avontuur = this.w.avonturen && !this.s.proef && !this._sleep && Math.random() < 0.4 ? this._avonturen(true) : [];
       const samen = this.w.ontmoetingen && Math.random() < 1 / 8;
@@ -3687,7 +4798,7 @@ class TrinitySterrenhemel extends HTMLElement {
   _avonturen(vanzelf) {
     const w = this._ruimte();
     return Object.entries(AVONTUREN)
-      .filter(([n, a]) => !(vanzelf && a.oorlog) && (this.w.schieten || !a.schieten) && !(vanzelf && a.zeldzaam && Math.random() > 0.3) && w.kan(n))
+      .filter(([n, a]) => !a.arcade && !(vanzelf && a.oorlog) && (this.w.schieten || !a.schieten) && !(vanzelf && a.zeldzaam && Math.random() > 0.3) && w.kan(n))
       .map(([n]) => n);
   }
 
@@ -3696,19 +4807,90 @@ class TrinitySterrenhemel extends HTMLElement {
     if (this._verkeer?.vak !== vak) {
       const sc = r.querySelector(".scroller");
       const camera = () => ({ z: this._zoom || 1, x: this._rand[0] - sc.scrollLeft, y: this._rand[1] - sc.scrollTop });
-      const straal = { planeet: 19, zon: 21, ster: 11, nevel: 34, satelliet: 20 };
+      const straal = { planeet: PLANEETSTRAAL, zon: ZONSTRAAL, ster: 11, nevel: 34, satelliet: 20 };
       const hemel = () => ({
-        lichamen: Object.entries(this._huidig.lichamen).map(([id, l]) => ({ id, x: l.x || 0, y: l.y || 0, soort: l.soort, vorm: l.vorm, r: straal[l.soort], el: r.querySelector(`.lichaam[data-id="${CSS.escape(id)}"]`) })),
+        lichamen: Object.entries(this._huidig.lichamen).map(([id, l]) => ({ id, x: l.x || 0, y: l.y || 0, soort: l.soort, vorm: l.soort === "planeet" ? vormPlaneet(l) : l.soort === "ster" ? vormSter(l) : l.vorm, naam: l.naam || "", maan: !!l.maan, tint: lijfkleur(l), r: straal[l.soort], el: r.querySelector(`.lichaam[data-id="${CSS.escape(id)}"]`) })),
         lijnen: this._huidig.lijnen.map((l) => [l.van, l.naar]),
         trinity: r.querySelector(".trinity"),
       });
-      this._verkeer = new Ruimteverkeer(vak, r.querySelector(".bezoekers.voor"), camera, hemel);
+      this._verkeer = new Ruimteverkeer(vak, r.querySelector(".bezoekers.voor"), camera, hemel, (s) => this._hemelfoto(s));
     }
     return this._verkeer;
   }
 
   _vliegen(soort) {
+    if (AVONTUREN[soort]?.arcade && !ARCADE) {
+      arcadeLaden()
+        .then(() => this.isConnected && !this._verkeer?.bezig && this._vliegen(soort))
+        .catch(() => this._melding("De arcadescènes konden niet laden. Ververs de pagina met Ctrl+F5.", true));
+      return true;
+    }
     return this._ruimte().begin(soort, !!this.w.schieten);
+  }
+
+  // Een arcadescène vult de hele hemel. Vanzelf dus alleen als je nergens mee bezig bent, en pas weer dezelfde als je ze allemaal zag.
+  _arcadekeus() {
+    if (this.s.proef || this._sleep || this.s.verbind || performance.now() - (this._bezigOp || 0) < 20000) return null;
+    const mag = ARCADE_LIJST.filter(([k, , schieten]) => (this.w.schieten || !schieten) && !(k === "arcade_over" && this.gewijzigd.size)).map(([k]) => k);
+    this._arcadeGezien ||= new Set();
+    let over = mag.filter((k) => !this._arcadeGezien.has(k));
+    if (!over.length) {
+      this._arcadeGezien.clear();
+      over = mag;
+    }
+    const k = een(over);
+    this._arcadeGezien.add(k);
+    return k;
+  }
+
+  // De hemel zoals hij er nu bij staat, als plaatje. Daarmee valt hij uiteen in blokjes en komt hij ook weer terug.
+  _hemelfoto(s = 0.5) {
+    const r = this.shadowRoot, sc = r.querySelector(".scroller"), b = sc.clientWidth, h = sc.clientHeight, [k, c] = doekje(b * s, h * s), z = this._zoom || 1;
+    c.scale(s, s);
+    c.fillStyle = "#060A1A";
+    c.fillRect(0, 0, b, h);
+    for (const [i, a] of [[0, 0.8], [1, 0.45]]) {
+      c.globalAlpha = a;
+      c.drawImage(nevelhemel(i), -b * 0.06, -h * 0.06, b * 1.12, h * 1.12);
+    }
+    for (const i of [0, 1, 2]) {
+      const t = sterrentegel(i);
+      c.globalAlpha = [0.75, 0.85, 1][i];
+      for (let x = 0; x < b; x += t.width) for (let y = 0; y < h; y += t.height) c.drawImage(t, x, y);
+    }
+    c.globalAlpha = 1;
+    const T = r.querySelector(".trinity").getBoundingClientRect(), v = sc.getBoundingClientRect();
+    if (T.width) {
+      c.save();
+      c.translate(T.left + T.width / 2 - v.left, T.top + T.height / 2 - v.top);
+      c.rotate(-0.314);
+      c.scale(196 / 420, 98 / 420);
+      c.drawImage(stelselbeeld(), -210, -210);
+      c.restore();
+    }
+    c.translate(this._rand[0] - sc.scrollLeft, this._rand[1] - sc.scrollTop);
+    c.scale(z, z);
+    const L = this._huidig.lichamen;
+    c.strokeStyle = "rgba(169,198,255,.5)";
+    c.lineWidth = 1.1;
+    for (const { van, naar } of this._huidig.lijnen) if (L[van] && L[naar]) {
+      c.beginPath();
+      c.moveTo(L[van].x, L[van].y);
+      c.lineTo(L[naar].x, L[naar].y);
+      c.stroke();
+    }
+    c.textAlign = "center";
+    for (const el of r.querySelectorAll(".podium .lichaam")) {
+      const l = L[el.dataset.id], q = this._lijven.get(`${this.s.moment}|${el.dataset.id}`);
+      if (!l) continue;
+      for (const im of el.querySelectorAll("img")) if (im.complete && im.naturalWidth) c.drawImage(im, l.x - 85, l.y - 56, 170, 112);
+      if (q?.b) c.drawImage(q.k, l.x - q.b / 2, l.y - q.h / 2, q.b, q.h);
+      c.fillStyle = "#DCEBFF";
+      c.font = "500 12.5px Inter,system-ui,sans-serif";
+      const t = el.querySelector(".naam,b")?.textContent;
+      if (t) c.fillText(t, l.x, l.y + (l.soort === "nevel" ? 5 : el.offsetHeight / 2 + 18));
+    }
+    return k;
   }
 
   // Wie aan het sterrenbeeld werkt, heeft geen last van een avontuur.
@@ -3728,7 +4910,8 @@ class TrinitySterrenhemel extends HTMLElement {
       if (!this._vliegen(keuze)) this._melding(a?.nodig ? `Hiervoor moet er ${a.nodig} in beeld staan. Zoom uit of kies een ander moment.` : "Dit kan nu niet.", true);
       return;
     }
-    const kan = new Set([...this._avonturen(), ...this._ontmoetingen(), ...Object.keys(BEZOEKERS), ...(this.w.schieten ? Object.keys(EASTEREGG) : [])]);
+    const arcade = this.w.arcade ? ARCADE_LIJST.filter(([, , schieten]) => this.w.schieten || !schieten).map(([k]) => k) : [];
+    const kan = new Set([...this._avonturen(), ...arcade, ...this._ontmoetingen(), ...Object.keys(BEZOEKERS), ...(this.w.schieten ? Object.keys(EASTEREGG) : [])]);
     this._gezien ||= new Set();
     let over = [...kan].filter((n) => !this._gezien.has(n));
     if (!over.length) {
@@ -3736,7 +4919,7 @@ class TrinitySterrenhemel extends HTMLElement {
       over = [...kan];
     }
     // Eerst wat er met het eigen sterrenbeeld gebeurt.
-    const eigen = over.filter((n) => AVONTUREN[n]), nu = een(eigen.length && Math.random() < 0.7 ? eigen : over);
+    const eigen = over.filter((n) => AVONTUREN[n] && !AVONTUREN[n].arcade), nu = een(eigen.length && Math.random() < 0.55 ? eigen : over);
     this._gezien.add(nu);
     this._vliegen(nu);
   }
@@ -3784,6 +4967,8 @@ class TrinitySterrenhemel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    cancelAnimationFrame(this._lijfRaf);
+    this._lijfRaf = 0;
     clearInterval(this._logTimer);
     clearTimeout(this._bezoekTimer);
     this._verkeer?.stop();
@@ -3803,6 +4988,7 @@ class TrinitySterrenhemel extends HTMLElement {
       this._waarnemer?.observe(this.shadowRoot.querySelector(".scroller"));
       this._waarnemer?.observe(this);
       this._bezoekerPlan(true);
+      this._lijvenNu();
     }
   }
 
@@ -3831,6 +5017,7 @@ class TrinitySterrenhemel extends HTMLElement {
     this._rand = tel ? [200, 400] : this._eigenZoom ? [1500, 1000] : [0, 0];
     this.shadowRoot.querySelector(".hemel").classList.toggle("gezoomd", !!this._eigenZoom);
     podium.style.transform = z !== 1 ? `scale(${z})` : "";
+    this._scherpte();
     podium.style.left = this._rand[0] + "px";
     podium.style.top = this._rand[1] + "px";
     const omhulsel = this.shadowRoot.querySelector(".omhulsel");
@@ -3869,10 +5056,10 @@ class TrinitySterrenhemel extends HTMLElement {
     h.classList.toggle("draait", !!w.draai);
     h.classList.toggle("routeloopt", !!w.route);
     h.classList.toggle("rm", !!w.rm);
-    h.classList.toggle("anim-pl", !!w.planeten);
-    h.classList.toggle("anim-fk", !!w.fonkel);
-    h.classList.toggle("anim-ei", !!w.einde);
+    h.classList.toggle("lichtjes", !!w.lichtjes);
     h.classList.toggle("anim-gas", !!w.gas);
+    for (const q of this._lijven?.values() || []) q.vuil = true;
+    this._lijvenNu();
   }
 
   // ------------------------------------------------------------------ kop
@@ -3928,11 +5115,96 @@ class TrinitySterrenhemel extends HTMLElement {
     const route = new Set(this.s.proef?.route?.map((r) => r.id) || []);
     let html = `<div class="sbnaam">${esc(this._mn(this.s.moment))}</div>
       <div class="sbtijd">${esc(this._wanneer(mo))}</div>
-      <svg class="lijnen" width="${W}" height="${H}"></svg>`;
+      <svg class="lijnen" width="${W}" height="${H}"></svg><div class="pulsen"></div>`;
     for (const [id, l] of Object.entries(L)) html += this._lichaam(id, l, route.has(id));
     podium.innerHTML = html;
     podium.classList.toggle("proefaan", !!this.s.proef);
+    podium.classList.remove("sleept");
     this._lijnen();
+    this._pulsen();
+    this._lijvenHang();
+  }
+
+  // Lichtpuntjes die over de lijnen lopen, in de richting van het verhaal.
+  _pulsen() {
+    const { lichamen: L, lijnen } = this._huidig;
+    this.shadowRoot.querySelector(".pulsen").innerHTML = lijnen.map(({ van, naar }, i) => {
+      const a = L[van], b = L[naar];
+      if (!a || !b) return "";
+      const d = Math.hypot(b.x - a.x, b.y - a.y), duur = 3 + d / 34;
+      return `<span style="left:${a.x}px;top:${a.y}px;transform:rotate(${Math.atan2(b.y - a.y, b.x - a.x).toFixed(3)}rad)"><i style="--l:${d.toFixed(0)}px;animation-duration:${duur.toFixed(1)}s;animation-delay:-${((i * 1.7) % duur).toFixed(1)}s"></i></span>`;
+    }).join("");
+  }
+
+  // ------------------------------------------------------------------ hemellichamen tekenen
+
+  // Elk lichaam krijgt zijn doekje. Wat er al was, verhuist mee naar de nieuwe opbouw.
+  _lijvenHang() {
+    const oud = this._lijven || new Map();
+    this._lijven = new Map();
+    for (const el of this.shadowRoot.querySelectorAll(".podium .lichaam:not(.nevel)")) {
+      const l = this._huidig.lichamen[el.dataset.id], sleutel = `${this.s.moment}|${el.dataset.id}`, q = oud.get(sleutel) || new Lijf(l);
+      q.l = l;
+      q.vuil = true;
+      el.prepend(q.k);
+      this._lijven.set(sleutel, q);
+    }
+    this._lijvenNu();
+  }
+
+  // Zo scherp als het scherm en de zoom vragen, in stapjes van een kwart.
+  _scherpte(meteen) {
+    const u = klem(Math.ceil((this._zoom || 1) * Math.min(2, window.devicePixelRatio || 1) * 4) / 4, 0.75, 3);
+    if (u === this._u) return;
+    clearTimeout(this._uTimer);
+    const doe = () => {
+      this._u = u;
+      for (const q of this._lijven?.values() || []) q.vuil = true;
+      this._lijvenNu();
+    };
+    if (meteen || !this._u) doe();
+    else this._uTimer = setTimeout(doe, 160);
+  }
+
+  // De klok van de hemellichamen: twintig beelden per seconde, en alleen als er iets te zien valt.
+  _lijvenNu() {
+    if (this._lijfRaf || !this.isConnected) return;
+    let vorig = 0;
+    const doe = (nu) => {
+      this._lijfRaf = 0;
+      if (!this.isConnected) return;
+      let verder = true;
+      if (nu - vorig >= 45) {
+        vorig = nu;
+        verder = this._lijvenTeken(nu / 1000);
+      }
+      if (verder) this._lijfRaf = requestAnimationFrame(doe);
+    };
+    this._lijfRaf = requestAnimationFrame(doe);
+  }
+
+  // Geeft terug of er nog iets beweegt of klaar moet komen.
+  _lijvenTeken(T) {
+    const L = this._huidig?.lichamen, sc = this.shadowRoot.querySelector(".scroller");
+    if (!L || !sc || this.s.logboek || !this._u) return false;
+    if (this._verkeer?.dicht) return true;
+    const kaart = kaartStap(), w = this.w, stil = this._stilstand, z = this._zoom || 1;
+    const zon = Object.values(L).find((l) => l.soort === "zon"), tint = zon?.maan ? [198, 214, 255] : [255, 246, 232];
+    const beweegt = { zon: w.planeten, planeet: w.planeten, ster: w.fonkel, satelliet: w.einde };
+    let verder = kaart;
+    for (const q of this._lijven.values()) {
+      const l = q.l, aan = !stil && !!beweegt[l.soort];
+      if (kaart && q.bol) q.vuil = true;
+      verder ||= aan;
+      if (!aan && !q.vuil && q.u === this._u) continue;
+      // Buiten beeld hoeft niet; zodra je erheen schuift, tekent hij weer.
+      const x = l.x * z + this._rand[0] - sc.scrollLeft, y = l.y * z + this._rand[1] - sc.scrollTop, m = 110 * z;
+      if (aan && (x < -m || y < -m || x > sc.clientWidth + m || y > sc.clientHeight + m)) continue;
+      const dx = (zon?.x ?? 0) - l.x, dy = (zon?.y ?? 0) - l.y, d = Math.hypot(dx, dy);
+      q.opnieuw(this._u);
+      q.teken(T, aan, zon && d > 1 ? [dx / d, dy / d, 0.42] : [-0.6, -0.5, 0.45], tint);
+    }
+    return verder;
   }
 
   _speakerNaam(l) {
@@ -4141,17 +5413,14 @@ class TrinitySterrenhemel extends HTMLElement {
   }
 
   _lichaam(id, l, opRoute) {
-    const uid = veiligId(id);
     const kl = `lichaam ${l.soort} ${this.s.sel === id ? "gekozen" : ""} ${opRoute ? "oproute" : ""}`;
     const pos = `left:${l.x || 0}px;top:${l.y || 0}px`;
     const label = l.soort === "satelliet" ? this._speakerNaam(l) : l.naam || "";
     const naam = `<span class="naam">${esc(label)}</span>`;
     const haak = `<span class="haak" data-haak="${esc(id)}" title="Sleep naar een ander hemellichaam om te verbinden"></span>`;
-    if (l.soort === "zon") return `<div class="${kl} ${l.maan ? "maan" : ""}" data-id="${esc(id)}" style="${pos}"><span class="bol"></span>${naam}${haak}</div>`;
-    if (l.soort === "planeet") return `<div class="${kl}" data-id="${esc(id)}" style="${pos}">${svgPlaneet(uid, l)}${naam}${haak}</div>`;
-    if (l.soort === "ster") return `<div class="${kl}" data-id="${esc(id)}" style="${pos}">${svgSter(uid, l)}${naam}${haak}</div>`;
     if (l.soort === "nevel") return `<div class="${kl}" data-id="${esc(id)}" style="${pos}">${this._nevel(l)}<b>${esc(l.naam || "Keuze")}</b>${haak}</div>`;
-    return `<div class="${kl}" data-id="${esc(id)}" style="${pos}">${svgEinde(uid, l)}${naam}</div>`;
+    // Het plaatje zelf komt er in _lijvenHang bij.
+    return `<div class="${kl} ${l.soort === "ster" ? vormSter(l) : l.vorm === "supernova" ? "supernova" : ""}" data-id="${esc(id)}" style="${pos}">${naam}${l.soort === "satelliet" ? "" : haak}</div>`;
   }
 
   _lijnen(tijdelijk) {
@@ -4162,7 +5431,7 @@ class TrinitySterrenhemel extends HTMLElement {
       const a = L[lijn.van], b = L[lijn.naar];
       if (!a || !b) return;
       const d = `M${a.x} ${a.y} L${b.x} ${b.y}`;
-      html += `<path class="lijn ${this.s.lijn === i ? "gekozen" : ""}" d="${d}"></path><path class="raak" data-lijn="${i}" d="${d}"></path>`;
+      html += `<path class="lijngloed" d="${d}"></path><path class="lijn ${this.s.lijn === i ? "gekozen" : ""}" d="${d}"></path><path class="raak" data-lijn="${i}" d="${d}"></path>`;
       if (a.soort === "nevel" && lijn.als != null) {
         const mx = a.x + (b.x - a.x) * 0.45, my = a.y + (b.y - a.y) * 0.45 - 6;
         html += `<text class="als" x="${mx}" y="${my}" text-anchor="middle">${esc(lijn.als)}</text>`;
@@ -4182,6 +5451,7 @@ class TrinitySterrenhemel extends HTMLElement {
   // ------------------------------------------------------------------ slepen en verbinden
 
   _omlaag(e) {
+    this._bezigOp = performance.now();
     const scroller = this.shadowRoot.querySelector(".scroller");
     scroller.focus({ preventScroll: true });
     this._lijst(false);
@@ -4194,6 +5464,13 @@ class TrinitySterrenhemel extends HTMLElement {
     }
     const haak = e.target.closest(".haak");
     const lichaam = e.target.closest(".lichaam");
+    if (this._verkeer?.dicht) {
+      // Over de hemel ligt nu een arcadescène: een tik haalt die weg, en verandert verder niets.
+      e.preventDefault();
+      if (!this._verkeer.scene.alleenLichaam || lichaam) this._verkeer.eruit();
+      this._negeerKlik = performance.now() + 350;
+      return;
+    }
     if (haak || lichaam) this._avontuurStop();
     if (haak) {
       e.preventDefault();
@@ -4219,6 +5496,7 @@ class TrinitySterrenhemel extends HTMLElement {
   // Zoomen met het muiswiel of een knijpbeweging op het touchpad; het punt onder de muis blijft staan.
   _wiel(e) {
     e.preventDefault();
+    if (this._verkeer?.dicht) return this._verkeer.eruit();
     if (this._sleep || this._schuif || this.s.verbind) return;
     const sc = this.shadowRoot.querySelector(".scroller"), vak = sc.getBoundingClientRect();
     const mx = e.clientX - vak.left, my = e.clientY - vak.top;
@@ -4287,7 +5565,11 @@ class TrinitySterrenhemel extends HTMLElement {
     l.y = Math.max(20, Math.round(p.y - this._sleep.dy));
     this._sleep.el.style.left = l.x + "px";
     this._sleep.el.style.top = l.y + "px";
+    this.shadowRoot.querySelector(".podium").classList.add("sleept");
     this._lijnen();
+    // Het licht draait mee met waar de zon nu staat.
+    for (const q of this._lijven.values()) if (q.l.soort === "planeet") q.vuil = true;
+    this._lijvenNu();
   }
 
   _omhoog(e) {
@@ -4464,12 +5746,14 @@ class TrinitySterrenhemel extends HTMLElement {
       ${this._schakel("adem", "Ademende nevels", "De nevelwolken worden langzaam helderder en zachter.")}
       ${this._schakel("vallend", "Vallende sterren", "Ongeveer eens per minuut schiet er een ster langs.")}
       ${this._schakel("twinkel", "Twinkelende sterren", "Losse sterren twinkelen zachtjes.")}
+      ${this._schakel("lichtjes", "Lichtjes over de lijnen", "Kleine lichtpunten lopen over de lijnen, in de richting van het verhaal.")}
       ${this._schakel("draai", "Draaiende Trinity", "Het sterrenstelsel van Trinity draait in de verte.")}
       ${this._schakel("bezoekers", "Bezoekers", "Af en toe komt er iets langs: een astronaut, een alien, de Nachtvlinder, de Komeetjagers…")}
       ${this._schakel("ontmoetingen", "Ontmoetingen", "Heel soms beleven de bezoekers iets met elkaar: een redding, een aanval, een lift…")}
       ${this._schakel("schieten", "Schieten", "De Komeetjagers en de boze aliens mogen schieten.")}
       ${this._schakel("avonturen", "Interactie met je sterrenbeeld", "Soms beleven ze iets met je planeten, sterren en lijnen. Je sterrenbeeld zelf verandert daar nooit van.")}
-      <label class="veld">Laat er een zien<select data-veld="tafereel"><option value="">Verras me</option>${[["Trinity is god", Object.entries(AVONTUREN).filter(([, a]) => a.zeldzaam).map(([k, a]) => [k, a.naam])], ["Met je sterrenbeeld", Object.entries(AVONTUREN).filter(([, a]) => !a.zeldzaam).map(([k, a]) => [k, a.naam])], ["Ontmoetingen", ONTMOETNAAM], ["Bezoekers", BEZOEKNAAM]].map(([kop, l]) => `<optgroup label="${kop}">${l.map(([k, n]) => `<option value="${k}" ${this.s.tafereel === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</optgroup>`).join("")}</select></label>
+      ${this._schakel("arcade", "Arcade", "Heel af en toe wordt de hemel even een oud spel: neonlijnen, pixels of 16-bit. Een tik op de hemel haalt het weg.")}
+      <label class="veld">Laat er een zien<select data-veld="tafereel"><option value="">Verras me</option>${[["Trinity is god", Object.entries(AVONTUREN).filter(([, a]) => a.zeldzaam).map(([k, a]) => [k, a.naam])], ["Arcade", ARCADE_LIJST], ["Met je sterrenbeeld", Object.entries(AVONTUREN).filter(([, a]) => !a.zeldzaam && !a.arcade).map(([k, a]) => [k, a.naam])], ["Ontmoetingen", ONTMOETNAAM], ["Bezoekers", BEZOEKNAAM]].map(([kop, l]) => `<optgroup label="${kop}">${l.map(([k, n]) => `<option value="${k}" ${this.s.tafereel === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</optgroup>`).join("")}</select></label>
       <div class="rij"><button class="knop" data-actie="laat-zien">Afspelen</button></div>
       <div class="klein" style="color:#C9B8FF;font-weight:600">Hemellichamen</div>
       ${this._schakel("gas", "Bewegende keuzenevels", "Het gas schuift langzaam en de kern gloeit.")}
@@ -4482,7 +5766,7 @@ class TrinitySterrenhemel extends HTMLElement {
       ${this._schakel("rm", 'Volg "minder beweging"', "Staat dat aan op het apparaat, dan staat de hemel stil.")}
       <div class="veld">Snelheid van de hemel<div class="wissel"><button class="${this.w.snelheid !== "levendig" ? "aan" : ""}" data-snelheid="rustig">Rustig</button><button class="${this.w.snelheid === "levendig" ? "aan" : ""}" data-snelheid="levendig">Levendig</button></div></div>
       <div class="rij"><button class="knop" data-alles="1">Alles aan</button><button class="knop" data-alles="0">Alles stil</button></div>
-      <div class="klein">De hemel beweegt alleen als dit paneel open is; het werk doet de grafische kaart.</div>
+      <div class="klein">De hemel beweegt alleen als dit paneel open is.</div>
     </div>
     <div class="kaart">
       <h2>${esc(this._mn(this.s.moment))} herstellen</h2>
@@ -4697,6 +5981,7 @@ class TrinitySterrenhemel extends HTMLElement {
   // ------------------------------------------------------------------ invoer
 
   _invoer(e, klaar) {
+    this._bezigOp = performance.now();
     const t = e.target;
     if (t.dataset.bz || t.dataset.bzset) return this._bezoekInvoer(t, klaar);
     if (t.dataset.logveld) {
@@ -4827,6 +6112,7 @@ class TrinitySterrenhemel extends HTMLElement {
   }
 
   async _klik(e) {
+    this._bezigOp = performance.now();
     if (!e.target.closest?.(".zoeker")) this.shadowRoot.querySelectorAll(".treffers.open").forEach((x) => x.classList.remove("open"));
     if (e.target.closest?.(".scroller") && performance.now() < (this._negeerKlik || 0)) return;
     const kop = this.shadowRoot.querySelector(".kop");
@@ -4938,7 +6224,7 @@ class TrinitySterrenhemel extends HTMLElement {
       return this._weergaveBewaar();
     }
     if (t.dataset.alles) {
-      for (const k of ["drift", "adem", "vallend", "twinkel", "draai", "route", "bezoekers", "ontmoetingen", "avonturen", "planeten", "fonkel", "einde", "gas"]) this.w[k] = t.dataset.alles === "1";
+      for (const k of ["drift", "adem", "vallend", "twinkel", "lichtjes", "draai", "route", "bezoekers", "ontmoetingen", "avonturen", "arcade", "planeten", "fonkel", "einde", "gas"]) this.w[k] = t.dataset.alles === "1";
       return this._weergaveBewaar();
     }
     switch (t.dataset.actie) {

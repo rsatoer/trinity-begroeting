@@ -26,6 +26,7 @@ async def test_lezen(hass: HomeAssistant, entry, hass_ws_client) -> None:
     assert data["momenten"]["ochtend"]["van"] == "05:30:00"
     assert "zon_advies" in data["sjablonen"]["sterren"]
     assert data["weergave"]["drift"] is True
+    assert data["weergave"]["arcade"] is True and data["weergave"]["lichtjes"] is True
 
 
 async def test_opslaan_controleert_eerst(hass: HomeAssistant, entry, hass_ws_client) -> None:
