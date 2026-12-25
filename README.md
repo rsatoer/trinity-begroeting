@@ -121,32 +121,47 @@ iets met elkaar. Ze zitten vast aan de hemel en bewegen dus mee als je zoomt of 
 
 Ook beleven ze iets met je eigen planeten, sterren en lijnen: een landing met vlaggetje, een aanval op een planeet,
 koorddansen over een lijn, vissen in een nevel, ruziënde buren op twee planeten, een pakketje over je route, en heel
-soms de aanbidding van Trinity. Dat is alleen animatie: je sterrenbeeld verandert er nooit van, en zodra je iets
-aanklikt of versleept, stopt het. Alleen wat past bij wat er in beeld staat, komt langs.
-
-**Trinity is god** begint meestal met een oorlog. Er zijn er zes: burenruzie, het gestolen pakje, de reuzeninktvis, de
-kettingbotsing, het zwarte gat op hol en de opstand van de satellieten. Alles loopt uit de hand, tot Trinity ingrijpt en
-met een gouden golf alles herstelt. Staat **Schieten** uit, dan zie je alleen de vredige versie.
+soms een oorlog. Dat is alleen animatie: je sterrenbeeld verandert er nooit van. Je kunt intussen gewoon doorwerken;
+versleep je een planeet, dan speelt het daar verder. Alleen wat past bij wat er in beeld staat, komt langs.
 
 In het tandwiel zet je **Bezoekers**, **Ontmoetingen**, **Interactie met je sterrenbeeld** en **Schieten** aan of
-uit. Bij **Laat er een zien** kies je zelf wat je wilt afspelen.
+uit. Zet je er een uit, dan stopt meteen wat daarvan speelt. Bij **Laat er een zien** kies je zelf wat je wilt afspelen.
+
+### Oorlog en vrede
+
+Er zijn zeven oorlogen: burenruzie, het gestolen pakje, de reuzeninktvis, de kettingbotsing, het zwarte gat op hol, de
+opstand van de satellieten en de grote ruimteslag. Ze duren een tot anderhalve minuut en lopen elke keer anders:
+
+- **iedereen tegen iedereen**, tot iemand op een fluitje blaast: koffiepauze;
+- **twee kampen**: iedereen kiest een kant, vliegt in eskaders en heeft een eigen kleur licht;
+- **een ruimteslag**: elk kamp krijgt een moederschip met grof geschut. Tot het eten klaar is.
+
+Dan is Trinity het zat, en ruimt haar energiegolf alles op. Ook dat gaat op zes manieren: weggeblazen, bevroren,
+gepoft, in een ballon, als badeend, of alles blijkt van karton. Daarna staat je sterrenbeeld er weer bij zoals het was.
+
+Staat **Schieten** uit, dan zijn er geen oorlogen. Je ziet dan alleen de vredige versie, waarin iedereen Trinity
+aanbidt.
 
 ### Arcade
 
-Heel af en toe wordt de hemel even een oud spel, met jouw sterrenbeeld erin. Er zijn veertien scènes in drie stijlen:
+Heel af en toe speelt er een oud spel, midden in je eigen sterrenbeeld. Er komt geen apart scherm en geen decor bij:
+figuren springen over je planeten en lopen over je lijnen, de zon is heet en het zwarte gat trekt. Er zijn zestien
+scènes:
 
-- **neonlijnen**: Rotsenveld, Lichtslang, Planetenpingpong en Maanlanding;
-- **pixels**: De vloot zakt, Happer in het doolhof, Muur van sterren, Vallende blokken, Eindbaas en Game over;
-- **16-bit**: Straal opladen, Volle vuurkracht, Robot op de lijnen en Zweefrace.
+- **met een held**: De Lasser en Iets in het zwarte gat;
+- **met schepen**: De vloot zakt, Eindbaas, Rotsenveld, Straal opladen en Volle vuurkracht;
+- **over je lijnen**: Happer, Lichtslang en Zweefrace;
+- **met je planeten**: Flipperkast, Planetenpingpong en Maanlanding;
+- **met alles tegelijk**: Kortsluiting, Volle rij en Game over.
 
-Ze spelen zichzelf en veranderen nooit iets aan je sterrenbeeld. Een tik op de hemel haalt de scène weg. Vanzelf komt er
-alleen een als je twintig seconden niets hebt aangeraakt.
+Ze spelen zichzelf. Je kunt gewoon doorwerken, ook aan de planeet waar net iemand op staat, en na afloop staat alles
+waar jij het hebt gezet. De laatste drie zetten je hele sterrenbeeld op zijn kop. Die komen alleen vanzelf als je
+twintig seconden niets hebt aangeraakt en alles is opgeslagen.
 
-**Game over** heeft als enige een echte knop: klik binnen tien seconden op **CONTINUE**, anders gooit Trinity zelf een
-munt in. Hij komt niet vanzelf als er nog iets niet is opgeslagen. Een tik op een hemellichaam haalt ook deze weg.
+**Game over** heeft een echte knop: klik binnen tien seconden op **CONTINUE**, anders doet een ongeduldige alien het.
 
-In het tandwiel zet je **Arcade** aan of uit. Staat **Schieten** uit, dan vallen de scènes waarin geschoten wordt af.
-Alle schepen en figuren zijn zelf bedacht.
+In het tandwiel zet je **Arcade** aan of uit; uit stopt ook wat er nu speelt. Staat **Schieten** uit, dan vallen de
+scènes waarin geschoten wordt af. Alle schepen en figuren zijn zelf bedacht.
 
 ### Eigen momenten
 
